@@ -1,0 +1,18 @@
+[package]
+name = "tridim-config"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+tridim-core = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+kdl = { workspace = true }
+rhai = { workspace = true }
+glam = { workspace = true }
+[dev-dependencies]
+tempfile = { workspace = true }
+insta = { workspace = true }

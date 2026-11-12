@@ -1,0 +1,34 @@
+# Maintainer: Tridim contributors <tridim@example.invalid>
+pkgname=tridim
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Spatial 3D window-management reference core"
+arch=('x86_64')
+url="https://example.invalid/tridim"
+license=('MIT' 'Apache-2.0')
+depends=('glibc' 'gcc-libs' 'libxkbcommon')
+makedepends=('cargo' 'rust')
+source=("tridim-$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  cd "$srcdir/tridim-$pkgver"
+  cargo build --release --locked -p tridim-cli -p tridim-nested
+}
+
+package() {
+  cd "$srcdir/tridim-$pkgver"
+  install -Dm755 target/release/tridim "$pkgdir/usr/bin/tridim"
+  install -Dm755 target/release/tridim-nested "$pkgdir/usr/bin/tridim-nested"
+  install -Dm644 contrib/tridim.kdl "$pkgdir/usr/share/tridim/tridim.kdl"
+  install -Dm644 packaging/tridim.1 "$pkgdir/usr/share/man/man1/tridim.1"
+  install -Dm644 packaging/tridim-nested.1 "$pkgdir/usr/share/man/man1/tridim-nested.1"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/tridim/README.md"
+  install -Dm644 KNOWN_LIMITATIONS.md "$pkgdir/usr/share/doc/tridim/KNOWN_LIMITATIONS.md"
+  install -Dm644 LICENSE-MIT "$pkgdir/usr/share/licenses/$pkgname/LICENSE-MIT"
+  install -Dm644 LICENSE-APACHE "$pkgdir/usr/share/licenses/$pkgname/LICENSE-APACHE"
+  install -Dm644 contrib/scripts/video-pin.rhai "$pkgdir/usr/share/tridim/scripts/video-pin.rhai"
+  install -Dm644 contrib/scripts/arc-wall.rhai "$pkgdir/usr/share/tridim/scripts/arc-wall.rhai"
+  install -Dm644 contrib/scripts/camera-inertia.rhai "$pkgdir/usr/share/tridim/scripts/camera-inertia.rhai"
+  install -Dm644 contrib/shaders/sky.wgsl "$pkgdir/usr/share/tridim/shaders/sky.wgsl"
+}

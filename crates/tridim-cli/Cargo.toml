@@ -1,0 +1,22 @@
+[package]
+name = "tridim-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "tridim"
+path = "src/main.rs"
+
+[dependencies]
+tridim-core = { workspace = true }
+tridim-config = { workspace = true }
+tridim-api = { workspace = true }
+tridim-de = { workspace = true }
+tridim-compositor = { workspace = true }
+tridim-wayland = { path = "../tridim-wayland" }
+clap = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+glam = { workspace = true }

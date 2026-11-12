@@ -1,0 +1,23 @@
+[package]
+name = "tridim-wayland"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+smithay = { version = "0.7", default-features = false, features = ["wayland_frontend"] }
+tridim-core = { workspace = true }
+tridim-compositor = { workspace = true }
+tridim-api = { workspace = true }
+thiserror = { workspace = true }
+tracing = "0.1"
+serde = { workspace = true }
+serde_json = { workspace = true }
+libc = { workspace = true }
+glam = { workspace = true }
+[dev-dependencies]
+tempfile = { workspace = true }
+tridim-config = { workspace = true }
+wayland-client = { version = "0.31", default-features = false }
+wayland-protocols = { version = "0.32", features = ["client", "unstable", "staging"] }

@@ -1,0 +1,16 @@
+target/
+/.toolchain/
+/dist/
+*.kdl.swp
+*.png.tmp
+.dnf/
+*.log
+.idea/
+.vscode/
+
+# DSH harness local plugins (not part of Tridim)
+/plugins/
+
+# Python bytecode
+__pycache__/
+*.pyc

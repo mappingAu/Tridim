@@ -1,0 +1,22 @@
+[package]
+name = "tridim-compositor"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+tridim-core = { workspace = true }
+tridim-config = { workspace = true }
+tridim-api = { workspace = true }
+tridim-de = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+png = { workspace = true }
+libc = { workspace = true }
+glam = { workspace = true }
+[dev-dependencies]
+tempfile = { workspace = true }
+insta = { workspace = true }
+proptest = { workspace = true }

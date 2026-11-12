@@ -1,0 +1,152 @@
+// Tridim example configuration. All distances are metres, angles degrees.
+// Reload atomically with `tridim reload` or by saving this file; invalid
+// files are rejected with line/column diagnostics and the old config stays.
+
+general {
+    workspace-count 4
+    startup-layout "arc-wall"
+    animations #true
+    animation-duration-ms 260
+    default-window-height 1.0
+    theme "tridim-dark"
+}
+
+camera {
+    fov-deg 50
+    distance 3.4
+    pitch-deg 14
+    min-distance 0.35
+    max-distance 30
+    inertia #true
+    damping 9
+    overview-margin 1.25
+    fly-duration-ms 320
+    twist "roll"
+}
+
+input {
+    touch {
+        edge-width-px 26
+        tap-timeout-ms 500
+        double-tap-ms 300
+        long-press-ms 550
+        slop-px 8
+        multi-slop-px 14
+        min-target-px 44
+        palm-rejection-mm 25
+        reserve-multitouch #true
+    }
+    mouse {
+        orbit-sensitivity 0.006
+        wheel-zoom 0.12
+        natural-scroll #true
+    }
+}
+
+keyboard {
+    navigate-mod "Super"
+    toggle-mode "Super+Space"
+    overview "Super+Tab"
+    focus-next "Super+Right"
+    focus-prev "Super+Left"
+    close "Super+Q"
+    launcher "Super+D"
+}
+
+layout "arc-wall" {
+    type "arc-wall"
+    centre 0 0 0
+    radius 3.0
+    start-deg -62
+    end-deg 62
+    elevation 1.55
+    height 1.0
+    gap 0.12
+    tilt-deg 3
+    facing "inward"
+}
+
+layout "arc" {
+    type "arc-wall"
+    centre 0 0 0
+    radius 4.2
+    start-deg -45
+    end-deg 45
+    elevation 1.35
+    height 0.9
+    gap 0.06
+    facing "inward"
+}
+
+layout "grid" {
+    type "grid"
+    columns 4
+    spacing 0.28
+    height 1.0
+    origin 0 0 0
+}
+
+layout "stack" {
+    type "stack"
+    origin 0 0 1.2
+    height 1.0
+    offset-x 0.16
+    offset-y 0.1
+    offset-z -0.12
+    yaw-deg -6
+}
+
+rule "video-pinned" {
+    match app-id="mpv" title="*"
+    billboard "cylindrical"
+    position 0 1.35 -0.8
+    anchor 0.0 0.5
+    height 1.2
+    opacity 0.96
+    z-priority 5
+    pinned #true
+    layout "arc"
+}
+
+gesture 1 tap area="background" action="clear-selection"
+gesture 1 double-tap area="background" action="reset-camera"
+gesture 1 tap area="window" action="open-gizmo"
+gesture 1 double-tap area="window" action="focus-window"
+gesture 1 long-press area="any" action="context-menu"
+gesture 2 tap area="any" action="undo"
+gesture 3 tap area="any" action="overview"
+gesture 4 tap area="any" action="toggle-mode"
+gesture 3 swipe area="background" action="workspace-next"
+gesture 4 swipe area="background" action="workspace-next"
+gesture 1 edge-swipe area="any" action="launcher"
+
+script "video-pin" path="scripts/video-pin.rhai" function="matches" max-operations=50000
+shader "sky" path="shaders/sky.wgsl" stage="fragment"
+
+de {
+    panel {
+        mode "arc"
+        radius 2.6
+        width 1.9
+        height 0.16
+        distance 1.2
+        touch-target-px 44
+    }
+    notifications {
+        billboard #true
+        distance 1.5
+        max-visible 4
+        timeout-ms 6000
+    }
+    launcher {
+        columns 5
+        distance 1.8
+        icon-size 0.22
+        touch-target-px 48
+    }
+    wallpaper {
+        kind "skybox"
+        path "assets/sky.ktx2"
+    }
+    lock-on-suspend #true
+}

@@ -1,0 +1,63 @@
+.TH TRIDIM 1 "2026-11-12" "tridim 0.1.0" "User Commands"
+.SH NAME
+tridim \- headless reference compositor and 3D layer API for Tridim
+.SH SYNOPSIS
+.B tridim
+[\fB\-\-config\fP \fIFILE\fP] \fICOMMAND\fP [\fIOPTIONS\fP]
+.SH DESCRIPTION
+.B tridim
+is the command-line entry point of the Tridim spatial window manager. It can
+validate configuration, render deterministic frames, expose the 3D layer
+protocol, host real xdg-shell/wl_shm clients on a nested Wayland socket, and run
+performance benchmarks. It does not yet start a DRM/KMS login session; see
+\fB/usr/share/doc/tridim/KNOWN_LIMITATIONS.md\fP. The experimental
+\fBtridim-nested\fP binary presents the same scene in an existing desktop
+window for VM testing.
+.SH COMMANDS
+.TP
+.B run
+Run the compositor, 3D layer API socket, and optionally a real-client Wayland
+socket (\fB\-\-wayland\fP).
+.TP
+.B check-config
+Parse and validate the KDL configuration.
+.TP
+.B snapshot
+Print runtime state as JSON.
+.TP
+.B render
+Render one frame to PNG with the software renderer.
+.TP
+.B a11y
+Print the flattened accessibility tree as JSON.
+.TP
+.B bench
+Measure software-render frame times and enforce a p99 gate.
+.TP
+.B init
+Write the packaged example configuration to the user config directory.
+.TP
+.B config-path
+Print the configuration path in use.
+.SH OPTIONS
+.TP
+.BR \-\-config " " \fIFILE\fP
+Configuration file. Defaults to the XDG config, /etc/tridim/tridim.kdl, or
+built-in defaults.
+.SH EXAMPLES
+.PP
+.nf
+tridim check-config
+tridim render --out frame.png --width 1280 --height 720
+tridim run --socket /tmp/tridim.sock --demo-windows 2
+.fi
+.SH FILES
+.TP
+.I ~/.config/tridim/tridim.kdl
+User configuration.
+.TP
+.I /usr/share/tridim/tridim.kdl
+Example configuration.
+.SH SEE ALSO
+.BR tridim-nested (1),
+the Tridim documentation in \fB/usr/share/doc/tridim\fP.

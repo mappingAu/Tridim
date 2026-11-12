@@ -1,0 +1,12 @@
+[package]
+name = "tridim-de"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+tridim-core = { workspace = true }
+serde = { workspace = true }
+glam = { workspace = true }
+thiserror = { workspace = true }

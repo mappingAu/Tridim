@@ -1,0 +1,28 @@
+.TH TRIDIM-NESTED 1 "2026-11-13" "tridim 0.1.0" "User Commands"
+.SH NAME
+tridim-nested \- experimental nested Tridim 3D window manager
+.SH SYNOPSIS
+.B tridim-nested
+[\fB\-\-config\fP \fIFILE\fP] [\fB\-\-socket\fP \fIPATH\fP] [\fB\-\-demo-windows\fP \fIN\fP]
+.SH DESCRIPTION
+Runs Tridim inside an existing desktop window using winit and softbuffer, while
+hosting real xdg-shell/wl_shm clients through the Tridim Wayland socket. This is
+an M1 bootstrap for VM testing; it is not a DRM session and has not been
+validated on physical hardware here.
+.SH OPTIONS
+.TP
+.BR \-\-config " " \fIFILE\fP
+KDL configuration.
+.TP
+.BR \-\-socket " " \fIPATH\fP
+Wayland socket for hosted clients. Defaults to
+\fI$XDG_RUNTIME_DIR/tridim-wayland.sock\fP.
+.TP
+.BR \-\-demo-windows " " \fIN\fP
+Add N synthetic windows (default 0).
+.SH ENVIRONMENT
+.TP
+.B WAYLAND_DISPLAY
+Printed at startup; launch clients with this value to nest them inside Tridim.
+.SH SEE ALSO
+.BR tridim (1)

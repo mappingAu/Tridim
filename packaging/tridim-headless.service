@@ -1,0 +1,14 @@
+# Sample user service for API development. This is intentionally NOT a login
+# session unit; the Wayland backend is an M1 milestone (TD-001/TD-002).
+[Unit]
+Description=Tridim headless 3D layer API
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/tridim run --demo-windows 0
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target
