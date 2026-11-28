@@ -185,11 +185,12 @@ the final location. Destination must be writable; the script refuses to run if
 the checkout has uncommitted changes outside `.gitignore` unless `--allow-dirty`
 is given (then it still records the dirty state).
 
-Record each handover backup location here:
+Record each handover backup location here (fallback kit below was written from
+the evaluation session; copy it to the NTFS drive once it mounts read-write):
 
 | Date (UTC) | Destination | Contents / notes |
 | --- | --- | --- |
-| 2026-11-28 | `/run/media/mapping/B3636275AF49E5F0/bkups/` | **Not written.** The NTFS drive was mounted read-only (`fuseblk ro` via udisks2); the sandbox cannot remount it and the session cannot raise privileges. |
+| 2026-11-28 | `/run/media/mapping/B3636275AF49E5F0/bkups/` | **Not written.** The NTFS drive (`/dev/sdb2`, NTFS) was mounted read-only (`fuseblk ro` via udisks2) and the agent session cannot remount it or raise privileges. The drive also unmounted on a device reboot. `scripts/backup-retry.sh <dir>` waits for a writable mount, then runs the verified backup. |
 | 2026-11-28 | `deliverables/` of the workspace (`/home/mapping/Tridim/deliverables/`) | Complete fallback handover kit, verified end-to-end: `tridim-backup-20261128T035643Z/` (bundle, git HEAD `5267c90`, tag `v0.1.0-handover`), `toolchain/` (Rust 1.99.1 + rustup settings), `vendor/` (296 crates + config, cold `cargo build --offline` verified), `HANDOVER.md`, `tridim.kdl`, `tridim.PKGBUILD`, `backup-run.log`. |
 
 ### Restoring
