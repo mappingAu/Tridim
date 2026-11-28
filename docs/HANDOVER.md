@@ -189,7 +189,8 @@ Record each handover backup location here:
 
 | Date (UTC) | Destination | Contents / notes |
 | --- | --- | --- |
-| (pending) | `/run/media/mapping/B3636275AF49E5F0/bkups/` | Attempted 2026-11-28; destination was mounted read-only (`fuseblk ro`) in the handover session, so the bundle was not written there. See the message accompanying the handover for the fallback location. |
+| 2026-11-28 | `/run/media/mapping/B3636275AF49E5F0/bkups/` | **Not written.** The NTFS drive was mounted read-only (`fuseblk ro` via udisks2); the sandbox cannot remount it and the session cannot raise privileges. |
+| 2026-11-28 | `deliverables/` of the workspace (`/home/mapping/Tridim/deliverables/`) | Complete fallback handover kit, verified end-to-end: `tridim-backup-20261128T035609Z/` (bundle, git HEAD `3a3ea76`), `toolchain/` (Rust 1.99.1 + rustup settings), `vendor/` (296 crates + config, cold `cargo build --offline` verified), `HANDOVER.md`, `tridim.kdl`, `tridim.PKGBUILD`, `backup-run.log`. |
 
 ### Restoring
 
@@ -202,6 +203,34 @@ cargo build --release --locked           # needs Rust 1.85+ and libxkbcommon
 
 If only `repo/` was copied (without the archive), `cd repo` and run the same
 Git verification; build outputs are in `dist/`.
+
+### Cold-machine recovery (verified 2026-11-28)
+
+For a machine with **no network and no Rust toolchain**, everything needed is in
+this backup bundle or its fallback kit:
+
+| File | Purpose |
+| --- | --- |
+| `meta/toolchain-kit/offline-crates-registry.tar.zst` | 223 crates of `Cargo.lock`, for `cargo --offline` with the registry cache |
+| `meta/toolchain-kit/offline-registry-index.tar.zst` | cargo registry index used for version resolution |
+| `meta/toolchain-kit/rustup-settings.toml` | rustup toolchain selection |
+| `toolchain/` (fallback kit only) | portable rustc/cargo 1.99.1 (`rust-toolchain-*.tar.zst`), with `README.txt` and checksums |
+| `vendor/` (fallback kit only) | `cargo vendor` output (296 crates) plus `cargo-config.toml` |
+
+Verified on 2026-11-28 in a clean environment (`env -i`): extracted the bundle,
+copied `vendor/` into the extracted tree as `vendor/`, placed
+`cargo-config.toml` at `.cargo/config.toml`, and ran
+
+```sh
+env -i HOME=$HOME PATH=<toolchain>/cargo/bin:/usr/bin:/bin \
+  CARGO_HOME=<empty dir> RUSTUP_HOME=<toolchain>/rustup \
+  cargo build --release --locked --offline -p tridim-cli
+```
+
+which produced `target/release/tridim` in 1m17s. The `cargo` shim needs
+`rustc` on `PATH` (or `RUSTC=<rustup>/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustc`);
+a bare `cargo` binary without the toolchain on `PATH` fails with
+`could not execute process rustc -vV`.
 
 ### Offline rebuild (no network)
 
