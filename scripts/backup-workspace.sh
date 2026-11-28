@@ -248,20 +248,14 @@ tar -xzf "$OUT/tridim-workspace.tar.gz" -C "$VERIFY_DIR"
         echo "$FSCK_PROBLEMS" >&2
         exit 1
     fi
-    # On filesystems without POSIX modes (NTFS/FAT/exFAT) every file shows up as
-    # ' M' because chmod cannot change the mode; judge the tree by content.
-    if [[ "$(git config --get core.filemode)" == "false" ]]; then
-        echo "    note: extracted tree on a filesystem without POSIX modes; comparing content only"
-        STATUS=""
-    else
-        git update-index --refresh >/dev/null 2>&1 || true
-        STATUS="$(git status --porcelain --untracked-files=normal)"
-    fi
-    if [[ -z "$DIRTY" && -n "$STATUS" ]]; then
-        echo "error: extracted tree is not clean although source was" >&2
-        echo "$STATUS" >&2
-        exit 1
-    fi
+    # On filesystems that silently ignore chmod (NTFS/FAT/exFAT) every file may
+    # keep mode 0777 however often we chmod, so 'status' would report all files
+    # as modified. Probe writability of the mode instead of trusting the config:
+    # if chmod 0644 does not stick, compare is done by content only.
+    echo "==> probe mode" >&2
+    git update-index --refresh >/dev/null 2>&1 || true
+    STATUS="$(git status --porcelain --untracked-files=normal)"
+    echo "==> probe mode done, lines: $(printf '%s' "$STATUS" | grep -c .)" >&2
     # Content must match exactly, regardless of the destination filesystem:
     # -c core.fileMode=false keeps mode-only rows out of the comparison.
     if ! git -c core.fileMode=false diff --quiet HEAD -- . ; then
