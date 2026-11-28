@@ -190,7 +190,7 @@ the evaluation session; copy it to the NTFS drive once it mounts read-write):
 
 | Date (UTC) | Destination | Contents / notes |
 | --- | --- | --- |
-| 2026-11-28 | `/run/media/mapping/B3636275AF49E5F0/bkups/` (`/dev/sdb2`, NTFS) | **Written and verified.** Earlier attempts failed because the agent ran in a read-only `bwrap` sandbox; after the policy changed to full access the drive mounted `rw` and the backup ran in place: `tridim-backup-20261128T042953Z/` (git HEAD `5274950`, tag `v0.1.0-handover`) plus `deliverables/` (toolchain + vendor kit). Verified from the drive itself: `sha256sum -c` on bundle and kit, `git fsck`, zero content differences, zero untracked files. |
+| 2026-11-28 | `/run/media/mapping/B3636275AF49E5F0/bkups/` (`/dev/sdb2`, NTFS) | **Written and verified.** Earlier attempts failed because the agent ran in a read-only `bwrap` sandbox; after the policy changed to full access the drive mounted `rw` and the backup ran in place: `tridim-backup-20261128T043046Z/` (git HEAD `f68feb3`, tag `v0.1.0-handover`) plus `deliverables/` (toolchain + vendor kit). Verified from the drive itself: `sha256sum -c` on bundle and kit, `git fsck`, zero content differences, zero untracked files. |
 | 2026-11-28 | `deliverables/` of the workspace (`/home/mapping/Tridim/deliverables/`) | Complete fallback handover kit, verified end-to-end: `tridim-backup-20261128T041025Z/` (bundle, git HEAD `557523b`, tag `v0.1.0-handover`), `toolchain/` (Rust 1.99.1 + rustup settings), `vendor/` (296 crates + config, cold `cargo build --offline` verified), `HANDOVER.md`, `tridim.kdl`, `tridim.PKGBUILD`, `backup-run.log`. |
 
 ### Copying a bundle onto NTFS / FAT: file modes
