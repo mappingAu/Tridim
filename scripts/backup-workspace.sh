@@ -59,7 +59,10 @@ fi
 rm -f "$PROBE"
 
 TREE_EXCLUDES=()
-DIRTY="$(git status --porcelain --untracked-files=normal)"
+# Mode-only differences (100644 <-> 100755) are noise from NTFS/FAT copies,
+# umask and archive extraction; they do not make the tree dirty.
+DIRTY="$(git status --porcelain --untracked-files=normal | grep -vE '^ M [^ ]+$' )"
+MODE_ONLY="$(git status --porcelain --untracked-files=normal | grep -cE '^ M [^ ]+$' || true)"
 if [[ -n "$DIRTY" && "$ALLOW_DIRTY" -ne 1 ]]; then
     echo "error: working tree has uncommitted changes; commit them or pass --allow-dirty" >&2
     echo "$DIRTY" >&2
@@ -86,6 +89,7 @@ echo "==> backing up $ROOT to $OUT"
     git tag --points-at HEAD | sed 's/^/  /'
     echo "status:"
     if [[ -n "$DIRTY" ]]; then echo "$DIRTY"; else echo "  (clean)"; fi
+    echo "mode-only differences (ignored): ${MODE_ONLY}"
     echo "remotes:"
     git remote -v | sed 's/^/  /' || true
     echo "tracked files: $(git ls-files | wc -l)"
@@ -159,6 +163,21 @@ echo "==> archiving"
 tar -C "$OUT/repo" --owner=0 --group=0 --numeric-owner -cf - . \
     | gzip -9n > "$OUT/tridim-workspace.tar.gz"
 
+# NTFS/FAT/exFAT do not store POSIX modes: the copy above may leave every file
+# at 0777. Re-apply the modes recorded in the git index and re-check the tree.
+if [[ -z "$(git status --porcelain --untracked-files=normal)" ]]; then
+    git -C "$OUT/repo" ls-files -s | while read -r mode _blob _stage path; do
+        case "$mode" in
+            100755) chmod u+x,go+x "$OUT/repo/$path" 2>/dev/null || true ;;
+            100644) chmod go-w "$OUT/repo/$path" 2>/dev/null || true ;;
+        esac
+    done
+    chmod 755 "$OUT"/../ 2>/dev/null || true
+    if [[ "$(git -C "$OUT/repo" config --get core.filemode)" == "false" ]]; then
+        echo "    note: copied tree reports core.filemode=false (filesystem has no POSIX modes)"
+    fi
+fi
+
 # --- backup-info -----------------------------------------------------------
 REPO_BYTES="$(du -sb "$OUT/repo" | cut -f1)"
 ARCHIVE_BYTES="$(stat -c %s "$OUT/tridim-workspace.tar.gz")"
@@ -184,6 +203,9 @@ What is intentionally excluded
   .toolchain/  (local Rust toolchain; install Rust 1.85+ or copy .toolchain if wanted)
   plugins/     (DSH harness local plugin, not part of Tridim)
 Runtime requirement: libxkbcommon (the tridim binary links libxkbcommon.so.0).
+Mode-only differences (100644 vs 100755) are ignored on purpose: NTFS/FAT do not
+store POSIX modes, so a copy on such a volume makes every file executable. The
+verification compares file content and untracked files, not modes.
 
 Verify
   cd $(dirname "$OUT")
@@ -225,13 +247,26 @@ tar -xzf "$OUT/tridim-workspace.tar.gz" -C "$VERIFY_DIR"
         echo "$FSCK_PROBLEMS" >&2
         exit 1
     fi
+    git update-index --refresh >/dev/null 2>&1 || true
     STATUS="$(git status --porcelain --untracked-files=normal)"
     if [[ -z "$DIRTY" && -n "$STATUS" ]]; then
         echo "error: extracted tree is not clean although source was" >&2
         echo "$STATUS" >&2
         exit 1
     fi
-    echo "    extracted git tree: ok (HEAD $(git rev-parse --short HEAD))"
+    # Content must match exactly, regardless of the destination filesystem.
+    if ! git diff --quiet HEAD -- . ; then
+        echo "error: extracted tree content differs from HEAD" >&2
+        git diff --stat HEAD -- . >&2
+        exit 1
+    fi
+    UNTRACKED="$(git ls-files --others --exclude-standard | head -20)"
+    if [[ -n "$UNTRACKED" ]]; then
+        echo "error: extracted tree has untracked files:" >&2
+        echo "$UNTRACKED" >&2
+        exit 1
+    fi
+    echo "    extracted git tree: ok (HEAD $(git rev-parse --short HEAD), content matches, no untracked files)"
 )
 
 echo

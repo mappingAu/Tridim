@@ -193,6 +193,39 @@ the evaluation session; copy it to the NTFS drive once it mounts read-write):
 | 2026-11-28 | `/run/media/mapping/B3636275AF49E5F0/bkups/` | **Not written.** The NTFS drive (`/dev/sdb2`, NTFS) was mounted read-only (`fuseblk ro` via udisks2) and the agent session cannot remount it or raise privileges. The drive also unmounted on a device reboot. `scripts/backup-retry.sh <dir>` waits for a writable mount, then runs the verified backup. |
 | 2026-11-28 | `deliverables/` of the workspace (`/home/mapping/Tridim/deliverables/`) | Complete fallback handover kit, verified end-to-end: `tridim-backup-20261128T041025Z/` (bundle, git HEAD `557523b`, tag `v0.1.0-handover`), `toolchain/` (Rust 1.99.1 + rustup settings), `vendor/` (296 crates + config, cold `cargo build --offline` verified), `HANDOVER.md`, `tridim.kdl`, `tridim.PKGBUILD`, `backup-run.log`. |
 
+### Copying a bundle onto NTFS / FAT: file modes
+
+Those filesystems do not store POSIX modes. A `cp -a` / extraction creates every
+file as `0777`, so a restored tree reports all 78 tracked files as
+“modified” with **zero content changes** (`git diff --stat` shows `0
+insertions(+), 0 deletions(-)`). This is cosmetic, not corruption, but it hides
+real edits. Two safe fixes:
+
+```sh
+# 1. tell git to ignore mode changes on this checkout
+git config core.filemode false
+
+# 2. or re-apply the modes recorded in the index
+git ls-files -s | while read -r mode _blob _stage path; do
+    case "$mode" in
+        100755) chmod +x "$path" ;;
+        100644) chmod go-w "$path" ;;
+    esac
+done
+git update-index --refresh
+```
+
+`scripts/backup-workspace.sh` already handles this: it ignores mode-only
+differences when deciding whether a tree is dirty, re-applies the index modes to
+the copy so scripts stay executable, and verifies the extracted archive by
+**content** (plus “no untracked files”) rather than by mode. Publish NTFS copies
+with `core.filemode=false` from the start:
+
+```sh
+git clone file:///mnt/backup/tridim-backup-*/repo tridim && cd tridim
+git config core.filemode false
+```
+
 ### Restoring
 
 ```sh
