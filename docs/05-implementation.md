@@ -11,12 +11,17 @@ organised, how the M1 backend plugs in, and which technical risks are real.
 | `tridim-config` | KDL schema/parser, diagnostics, hot reload, Rhai host | `config.rs`, `script.rs` |
 | `tridim-api` | protocol DTOs, framing + SCM_RIGHTS, Rust client | `types.rs`, `codec.rs`, `client.rs` |
 | `tridim-compositor` | headless runtime, effects, IPC server, CPU renderer | `runtime.rs`, `ipc.rs`, `render.rs` |
+| `tridim-wayland` | real xdg-shell/wl_shm host on Smithay (pure-Rust Wayland backend), SHM→scene texture upload, seat input, static wl_output | `host.rs`, `build.rs` (xkbcommon link shim) |
+| `tridim-nested` | experimental winit/softbuffer presenter (`tridim-nested` binary); compile-checked, VM validation TD-025 | `main.rs` |
 | `tridim-de` | shell models: arc panel, notifications, launcher, hit tests | `lib.rs` |
-| `tridim-cli` | `tridim` binary: run/check/render/snapshot/a11y/bench/init | `main.rs` |
+| `tridim-cli` | `tridim` binary: run/check/render/snapshot/a11y/bench/init/config-path | `main.rs` |
 
-The dependency direction is acyclic: core ← config/api/de ← compositor ← cli.
-The core never links Wayland, Vulkan or a socket; this is what makes the
-headless tests fast and portable.
+The dependency direction is acyclic: core ← config/api/de ← compositor ← {wayland, cli};
+wayland and compositor share the scene through `Arc<Mutex<Runtime>>`, and
+nested depends on wayland, compositor and config. The core never links Wayland,
+Vulkan or a socket; that is what makes the headless tests fast and portable.
+Only `tridim-wayland` links `libxkbcommon` (through Smithay's seat keymap);
+the other crates stay free of native Wayland/GPU headers.
 
 ## 2. Scene graph
 

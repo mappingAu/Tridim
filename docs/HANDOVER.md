@@ -1,0 +1,202 @@
+# 10 — Handover guide (for the next maintainer)
+
+This document is the first thing to read if you are taking over Tridim. It
+records the working environment, how to build and verify, the Git-workflow
+conventions, and the traps found during the last documentation audit. It does
+not replace the design documents; it tells you where to start and what is
+true *right now*.
+
+## 1. What you are inheriting
+
+Tridim is a Rust workspace implementing a spatial, touch-first 3D window
+manager. The repository is split into a platform-independent core and two
+frontends:
+
+| Crate / path | Role | State |
+| --- | --- | --- |
+| `crates/tridim-core` | scene graph, camera, layouts, snapping, gizmo, ray picking, touch/mouse/pen gesture engine | complete + tested |
+| `crates/tridim-config` | strict KDL parser with line/column diagnostics, atomic hot reload, budgeted Rhai hosts | complete + tested |
+| `crates/tridim-api` | 3D layer protocol v1 (framed JSON + SCM_RIGHTS), Rust client | complete + e2e |
+| `crates/tridim-compositor` | headless runtime, focus/layer lifecycle, IPC broker, deterministic CPU renderer | complete + tested |
+| `crates/tridim-wayland` | real xdg-shell/`wl_shm` host (Smithay, pure-Rust Wayland backend), SHM→scene texture upload, seat input, one static `wl_output` | M1 bootstrap + real-client test |
+| `crates/tridim-nested` | `tridim-nested` winit/softbuffer presenter that runs Tridim inside an existing desktop window | compile-checked only → **TD-025** |
+| `crates/tridim-de` | 3D shell models: arc panel, notification stack, spatial launcher, hit testing | models + tests |
+| `crates/tridim-cli` | the `tridim` binary | complete for headless use |
+
+**Do not treat this as a daily-driver session yet.** The critical open items
+(DRM/KMS, GPU + DMA-BUF, popups/subsurfaces, IME, clipboard/DnD, shell process,
+session/lock) are listed with severity, current behaviour and completion path
+in [`../KNOWN_LIMITATIONS.md`](../KNOWN_LIMITATIONS.md) as **TD-001…TD-026**.
+Every partial capability in the availability matrix in
+[`00-overview.md`](00-overview.md#complete-availability-matrix) maps to one TD.
+
+Claim discipline used in the docs: “implemented” means code + automated test
+exists; “compile-checked” means it builds but was not run; “designed” means only
+prose exists. Do not upgrade a claim without evidence in CI or a recorded
+manual run.
+
+## 2. Environment used for the last full verification
+
+| Item | Value |
+| --- | --- |
+| Host OS | Fedora Linux 45 (container-sandboxed workspace) |
+| Kernel | `7.3.6-300.fc45.x86_64`, x86_64, 4 vCPU, 8 GiB RAM |
+| Rust | 1.99.1 stable, installed locally in `.toolchain/` (git-ignored) via rustup |
+| Native libraries | `libxkbcommon.so.0`, `libEGL`, Mesa Vulkan ICDs, `rpmbuild`, `ar`, `zstd`, `tar`, `python3`, `qemu-kvm`/`virsh` available |
+| Missing | Rust was not system-installed; no Wayland/Vulkan/libdrm `-devel` headers; **no display server** (no Wayland compositor, no Xvfb) |
+| Forbidden | Running Tridim on the physical machine under test — use a VM or container |
+
+Rust lives in `.toolchain/` because the home directory was read-only. Any of
+these commands reproduce the verification:
+
+```sh
+export CARGO_HOME=$PWD/.toolchain/cargo RUSTUP_HOME=$PWD/.toolchain/rustup
+export PATH=$CARGO_HOME/bin:$PATH
+
+cargo test --workspace                     # 87 tests, all passing at handover
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all -- --check
+scripts/perf-gate.sh                       # CPU renderer gate, p99 < 50 ms
+scripts/headless-api-smoke.sh              # real Unix-socket API + Python client
+scripts/wayland-client-smoke.sh            # real xdg-shell/wl_shm client e2e
+packaging/build-packages.sh                # deb + rpm + Arch + source tarball
+scripts/verify-packages.sh                 # unpack and smoke-test all packages
+```
+
+On a machine with network access, `podman run ... fedora:45` with
+`libxkbcommon-devel` also works; see [QA §5](08-qa.md#5-vmcontainer-requirement).
+If you install Rust system-wide, delete `.toolchain/` and drop the exports.
+
+## 3. Git workflow
+
+- `main` is the only long-lived branch; feature work happens on short-lived
+  branches (`feat/drm-output`, `fix/popups`, …) and is merged back.
+- Commit in small, verified steps. Before committing run `cargo fmt`,
+  `clippy -D warnings`, and `cargo test --workspace`; package-affecting changes
+  also run `packaging/build-packages.sh`.
+- Keep documentation changes in the **same commit** as the code they describe.
+  If you close a TD, update `KNOWN_LIMITATIONS.md`, the availability matrix in
+  `docs/00-overview.md`, and `CHANGELOG.md` together.
+- Tags follow `v<version>-<state>`; `v0.1.0-m1bootstrap` marks the import
+  snapshot at the start of Git history.
+- Commit identity is repository-local (`user.name`/`user.email` in
+  `.git/config`); set your own before committing.
+- **Never delete or force-push history** that a backup or another machine may
+  rely on.
+
+## 4. Known traps (found during the documentation audit)
+
+These are real pitfalls verified in this environment; they cost time if you
+meet them unaware.
+
+1. **Linking `libxkbcommon` without `-devel`.** Only `libxkbcommon.so.0` is
+   installed here. `crates/tridim-wayland/build.rs` searches common library
+   directories and, if only the versioned `.so.0` exists, creates a linkable
+   symlink in `OUT_DIR` and adds it to the link search path. On Fedora install
+   `libxkbcommon-devel` instead.
+2. **`XDG_RUNTIME_DIR` must be writable for the Wayland host test.** Smithay
+   writes the XKB keymap into a tempfile under `XDG_RUNTIME_DIR` (unless the
+   client supports sealed memfds). In a sandbox where `/run/user/<uid>` is
+   read-only, the keymap write fails and keyboard input is silently never
+   registered. The integration test points `XDG_RUNTIME_DIR` at its temp dir;
+   do the same in your harness.
+3. **The real-client test must roundtrip before focusing.** A client that binds
+   its keyboard/pointer after mapping needs a display roundtrip (and a focus
+   cycle, which `WaylandHost::focus_node` forces) before `key`/`enter` events
+   are delivered.
+4. **Wayland key codes are evdev codes, not XKB codes.** Forwarding evdev 30
+   (`KEY_A`) arrives at the client as 22 in a v1 `wl_keyboard` — the test
+   asserts the observed value; do not “fix” it by adding 8.
+5. **The nested presenter and `tridim run --wayland` cannot share a socket.**
+   Both bind a Wayland socket; the second fails with “already in use”. The
+   nested presenter starts its own host.
+6. **`target/` grows to ~9 GB.** Build artifacts are git-ignored and must not
+   go into backups unless you deliberately want them (and have the space).
+7. **Performance numbers vary with host load.** The CPU gate is 50 ms p99; the
+   same workload measured 17.6 ms and, on a busier host, ~33 ms. Archive the
+   JSON per run ([QA §4](08-qa.md#4-stress-and-performance-gates)).
+8. **The packages are headless.** There is deliberately no
+   `wayland-sessions/*.desktop` entry until DRM/KMS lands (TD-001); the sample
+   systemd unit only starts the API server.
+9. **Source tarball is complete for `cargo build --locked`** (it contains all
+   `crates/*/Cargo.toml`); it is not a `makepkg` layout — the `PKGBUILD` uses
+   the Git tag as its VCS source.
+10. **System has no `cargo`/`rustc` on `PATH`** — always use the `.toolchain`
+    exports above (or install Rust).
+
+## 5. Documentation map and conventions
+
+| Document | Read when |
+| --- | --- |
+| [`../README.md`](../README.md) | first contact, build/run quickstart |
+| [`00-overview.md`](00-overview.md) | architecture one-pager + availability matrix (normative status) |
+| [`01-architecture.md`](01-architecture.md) | platform backends, session/lock/power, security model |
+| [`02-api-spec.md`](02-api-spec.md) | 3D layer protocol (normative for protocol 1.0) |
+| [`03-input-touch.md`](03-input-touch.md) | gesture table, sequence ownership, picking/depth policy, IME placement |
+| [`04-config-scripting.md`](04-config-scripting.md) | KDL schema, hot reload, Rhai hooks, worked examples |
+| [`05-implementation.md`](05-implementation.md) | crate map, algorithms, DMA-BUF/IME notes, risks |
+| [`06-de-suite.md`](06-de-suite.md) | shell components, 3D presentation, touch behaviour |
+| [`07-milestones.md`](07-milestones.md) | M0–M3 exit criteria and TD→milestone map |
+| [`08-qa.md`](08-qa.md) | test pyramid, perf gates, VM rule, manual checklists, release checklist |
+| [`09-packaging.md`](09-packaging.md) | package contents, build/verify, signing gaps |
+| [`../KNOWN_LIMITATIONS.md`](../KNOWN_LIMITATIONS.md) | every gap, severity, workaround, completion path |
+
+Normative code: `tridim-api` for the protocol, `tridim-config` for the schema,
+`tridim-core` for geometry/input invariants. The design docs are allowed to
+describe future behaviour, but must mark it — use the matrix statuses
+(✅/◐/○) and the TD list rather than prose promises.
+
+## 6. Recommended next steps
+
+Ordered by what unblocks the most (see [milestones](07-milestones.md)):
+
+1. **TD-025** — run `tridim-nested` inside a VM with a virtual display; it is
+   the fastest path to a usable interactive demo and will surface popup/CSD
+   issues early.
+2. **TD-001 / TD-002** — DRM/KMS + Vulkan + DMA-BUF; the Smithay host and the
+   runtime boundary are already in place.
+3. **TD-026** — popups/subsurfaces/xdg-decoration compositing; without them,
+   menus in real apps are invisible.
+4. Then IME (TD-003), clipboard/DnD (TD-004/005), shell (TD-012), session
+   restore (TD-008) and lock/power (TD-010).
+
+When starting a TD, open a branch, keep the TD row updated, and add its
+acceptance test to `docs/08-qa.md` in the same change.
+
+## 7. Backups
+
+Handover backups are produced by `scripts/backup-workspace.sh <directory>`,
+which writes a `tridim-backup-<UTC timestamp>/` directory plus a versioned
+`.tar.gz` archive and `SHA256SUMS`. Contents:
+
+| Path | Contents |
+| --- | --- |
+| `repo/` | full Git working tree including `.git` (history, tags); excludes `target/`, `.toolchain/`, `plugins/` |
+| `repo/dist/` | prebuilt deb/rpm/Arch packages, source tarball, checksums, manifest (also in the archive) |
+| `meta/` | `BACKUP_INFO.txt` (why, how to verify), `GIT_STATE.txt` (branch/commit/tag/status), test/perf logs captured before backup, toolchain description |
+| `tridim-workspace.tar.gz` | the `repo/` tree including `dist/`, for portability |
+| `SHA256SUMS` | checksums of the archive and all package files |
+
+The script verifies the backup after writing (extracts the archive, runs
+`git fsck`/`git status` in the extracted copy, compares checksums) and prints
+the final location. Destination must be writable; the script refuses to run if
+the checkout has uncommitted changes outside `.gitignore` unless `--allow-dirty`
+is given (then it still records the dirty state).
+
+Record each handover backup location here:
+
+| Date (UTC) | Destination | Contents / notes |
+| --- | --- | --- |
+| (pending) | `/run/media/mapping/B3636275AF49E5F0/bkups/` | Attempted 2026-11-28; destination was mounted read-only (`fuseblk ro`) in the handover session, so the bundle was not written there. See the message accompanying the handover for the fallback location. |
+
+### Restoring
+
+```sh
+tar -xzf tridim-workspace.tar.gz -C /some/where
+cd /some/where/tridim
+git fsck --full && git status            # history intact, tree = committed state
+cargo build --release --locked           # needs Rust 1.85+ and libxkbcommon
+```
+
+If only `repo/` was copied (without the archive), `cd repo` and run the same
+Git verification; build outputs are in `dist/`.

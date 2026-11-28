@@ -104,6 +104,15 @@ Start with the [architecture one-pager](docs/00-overview.md), then:
 - [Testing, QA and manual checklists](docs/08-qa.md)
 - [Packaging](docs/09-packaging.md)
 - [Known limitations and issue map](KNOWN_LIMITATIONS.md)
+- [Handover for the next maintainer](docs/HANDOVER.md) — environment, git
+  workflow, known traps found during the documentation audit, and a backup
+
+Documentation conventions: `docs/00`–`docs/09` describe the **target** design
+and mark what the reference code implements (availability matrix in
+`docs/00-overview.md`); `KNOWN_LIMITATIONS.md` is the authoritative gap list;
+`CHANGELOG.md` records what actually shipped. When a document and the code
+disagree, the code and `KNOWN_LIMITATIONS.md` win — and the document is a bug
+to fix in the same change.
 
 ## Repository map
 
@@ -119,7 +128,8 @@ crates/tridim-cli          `tridim` binary: run/render/check/bench/init
 contrib/                   example config, shaders, scripts, preview
 examples/                  Python layer client
 packaging/                 deb/rpm/Arch recipes and builder
-docs/                      architecture, API, touch, QA, packaging
+docs/                      architecture, API, touch, QA, packaging, handover
+scripts/backup-workspace.sh  verified handover backup (git + archive + logs)
 ```
 
 ## Test

@@ -5,9 +5,15 @@ The wire format is a big-endian u32 length followed by UTF-8 JSON. This script
 uses only the standard library; it demonstrates that no Rust-specific runtime
 or GPU API is required to submit a 3D layer.
 
-Usage:
-  tridim run --socket /tmp/tridim.sock --demo-windows 1 &
+Usage (start the server first; it prints the socket path it bound):
+  ./target/release/tridim --config contrib/tridim.kdl run --socket /tmp/tridim.sock --demo-windows 1 &
   python3 examples/tridim_layer_client.py /tmp/tridim.sock
+
+--probe-layers synthesises one tap per created layer, so focus/touch events
+arrive immediately; without it only `layer_updated` acknowledgements are seen.
+
+Environment:
+  TRIDIM_DEMO_SECONDS  how long to rotate the cube (default 8)
 """
 from __future__ import annotations
 
@@ -121,6 +127,7 @@ def main() -> int:
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     sock.settimeout(5)
     sock.connect(path)
+    sock.settimeout(0.2)
     send(
         sock,
         {
@@ -169,7 +176,10 @@ def main() -> int:
             msg = recv(sock)
         except socket.timeout:
             continue
-        print("event:", msg.get("type"), msg.get("kind", msg.get("event", {})))
+        kind = msg.get("event", {}).get("type", msg.get("type"))
+        if kind == "layer_updated":
+            continue  # transform acknowledgements; too noisy to print
+        print("event:", kind, msg.get("event", msg.get("layer", "")))
         if msg.get("type") == "error":
             print("server error:", msg)
             break

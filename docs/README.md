@@ -12,6 +12,7 @@
 | [07-milestones](07-milestones.md) | M0–M3, exit criteria, issue map |
 | [08-qa](08-qa.md) | automated/manual tests, VM rule, defect severity, release checklist |
 | [09-packaging](09-packaging.md) | deb/rpm/Arch artifacts, contents, install/verify |
+| [HANDOVER](HANDOVER.md) | next-maintainer guide: environment, git workflow, known traps, backup/restore |
 | [KNOWN_LIMITATIONS](../KNOWN_LIMITATIONS.md) | authoritative user-visible gap list (TD-*) |
 
 Normative code: `crates/tridim-api` for the protocol, `crates/tridim-config` for

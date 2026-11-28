@@ -1,0 +1,209 @@
+#!/usr/bin/env bash
+# Handover backup of the Tridim workspace.
+#
+# Usage: scripts/backup-workspace.sh <destination-dir> [--allow-dirty]
+#
+# Writes <destination-dir>/tridim-backup-<UTC timestamp>/ containing:
+#   repo/                    full working tree incl. .git and dist/ (no target/
+#                            .toolchain/ plugins/), git-ignored files included
+#   meta/BACKUP_INFO.txt     purpose, layout, verification commands
+#   meta/GIT_STATE.txt       branch, HEAD, tags, status, remote listing
+#   meta/toolchain.txt       rustc/cargo versions, OS, xkbcommon linkage
+#   meta/logs/*.log          test / clippy / fmt / perf output captured now
+#   tridim-workspace.tar.gz  the repo/ tree as a portable archive
+#   SHA256SUMS               archive + every package in dist/
+#
+# The script refuses a non-writable destination and (unless --allow-dirty) a
+# checkout with uncommitted changes outside .gitignore. It verifies the backup
+# afterwards: checksums, archive extraction, `git fsck`, and a clean or
+# explicitly dirty `git status`.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+DEST="${1:-}"
+ALLOW_DIRTY=0
+for arg in "${@:2}"; do
+    case "$arg" in
+        --allow-dirty) ALLOW_DIRTY=1 ;;
+        *) echo "unknown argument: $arg" >&2; exit 2 ;;
+    esac
+done
+if [[ -z "$DEST" ]]; then
+    echo "usage: $0 <destination-dir> [--allow-dirty]" >&2
+    exit 2
+fi
+
+if [[ -x "$ROOT/.toolchain/cargo/bin/cargo" ]]; then
+    export CARGO_HOME="$ROOT/.toolchain/cargo" RUSTUP_HOME="$ROOT/.toolchain/rustup"
+    export PATH="$CARGO_HOME/bin:$PATH"
+fi
+
+# --- preflight -------------------------------------------------------------
+if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    echo "error: $ROOT is not a git repository" >&2
+    exit 1
+fi
+if [[ ! -d "$DEST" ]]; then
+    mkdir -p "$DEST" 2>/dev/null || {
+        echo "error: cannot create destination $DEST" >&2
+        exit 1
+    }
+fi
+PROBE="$DEST/.tridim-write-probe.$$"
+if ! ( : > "$PROBE" ) 2>/dev/null; then
+    echo "error: destination $DEST is not writable (read-only mount?)" >&2
+    exit 1
+fi
+rm -f "$PROBE"
+
+DIRTY="$(git status --porcelain --untracked-files=normal)"
+if [[ -n "$DIRTY" && "$ALLOW_DIRTY" -ne 1 ]]; then
+    echo "error: working tree has uncommitted changes; commit them or pass --allow-dirty" >&2
+    echo "$DIRTY" >&2
+    exit 1
+fi
+
+STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+NAME="tridim-backup-$STAMP"
+OUT="$DEST/$NAME"
+mkdir -p "$OUT/meta/logs"
+echo "==> backing up $ROOT to $OUT"
+
+# --- capture state ---------------------------------------------------------
+{
+    echo "branch: $(git branch --show-current)"
+    echo "head:   $(git rev-parse HEAD)"
+    echo "head-subject: $(git log -1 --format=%s)"
+    echo "tags:"
+    git tag --points-at HEAD | sed 's/^/  /'
+    echo "status:"
+    if [[ -n "$DIRTY" ]]; then echo "$DIRTY"; else echo "  (clean)"; fi
+    echo "remotes:"
+    git remote -v | sed 's/^/  /' || true
+    echo "tracked files: $(git ls-files | wc -l)"
+} > "$OUT/meta/GIT_STATE.txt"
+
+{
+    echo "host: $(hostname)"
+    echo "date-utc: $STAMP"
+    echo "kernel: $(uname -a)"
+    echo "os: $(. /etc/os-release 2>/dev/null && echo "${PRETTY_NAME:-unknown}")"
+    echo "rustc: $(rustc --version 2>/dev/null || echo 'not on PATH')"
+    echo "cargo: $(cargo --version 2>/dev/null || echo 'not on PATH')"
+    echo "cargo-home: ${CARGO_HOME:-$(dirname "$(command -v cargo 2>/dev/null || echo /nonexistent)")}"
+    echo "git: $(git --version)"
+    echo "xkbcommon: $(ldd target/release/tridim 2>/dev/null | grep libxkbcommon || echo 'not linked (binary missing?)')"
+    echo "package tools: rpmbuild=$(command -v rpmbuild || echo no) ar=$(command -v ar || echo no) zstd=$(command -v zstd || echo no)"
+} > "$OUT/meta/toolchain.txt"
+
+echo "==> running verification (logs saved to meta/logs)"
+run_log() {
+    local name="$1"; shift
+    if "$@" > "$OUT/meta/logs/$name.log" 2>&1; then
+        echo "    $name: ok"
+    else
+        echo "    $name: FAILED (see meta/logs/$name.log)"
+        echo "error: verification step '$name' failed; not producing a misleading backup" >&2
+        exit 1
+    fi
+}
+run_log cargo-fmt cargo fmt --all -- --check
+run_log cargo-clippy cargo clippy --workspace --all-targets -- -D warnings
+run_log cargo-test cargo test --workspace
+run_log perf-gate scripts/perf-gate.sh
+TOTAL="$(grep -hE '^test result' "$OUT/meta/logs/cargo-test.log" | awk '{s+=$4} END {print s}')"
+echo "    tests passed: $TOTAL"
+
+# Package checksums: verify the artifacts that are about to be backed up.
+if compgen -G "dist/*.deb" > /dev/null; then
+    run_log package-verify scripts/verify-packages.sh
+else
+    echo "    package-verify: skipped (dist/ has no packages)"
+fi
+
+# --- copy the tree ---------------------------------------------------------
+mkdir -p "$OUT/repo"
+tar -C "$ROOT" -cf - \
+    --exclude='./target' \
+    --exclude='./.toolchain' \
+    --exclude='./plugins' \
+    . | tar -C "$OUT/repo" -xf -
+
+echo "==> archiving"
+tar -C "$OUT/repo" --owner=0 --group=0 --numeric-owner -cf - . \
+    | gzip -9n > "$OUT/tridim-workspace.tar.gz"
+
+# --- backup-info -----------------------------------------------------------
+REPO_BYTES="$(du -sb "$OUT/repo" | cut -f1)"
+ARCHIVE_BYTES="$(stat -c %s "$OUT/tridim-workspace.tar.gz")"
+cat > "$OUT/meta/BACKUP_INFO.txt" <<INFO
+Tridim handover backup
+created-utc: $STAMP
+source:      $ROOT
+head:        $(git rev-parse HEAD)  ($(git log -1 --format=%s))
+branch:      $(git branch --show-current)
+dirty:       $([[ -n "$DIRTY" ]] && echo yes || echo no)
+
+Layout
+  repo/                     working tree incl. .git and dist/ (no target/.toolchain/plugins)
+  tridim-workspace.tar.gz   repo/ as a portable archive (${ARCHIVE_BYTES} bytes)
+  meta/GIT_STATE.txt        branch, HEAD, tags, status, remotes
+  meta/toolchain.txt        host and toolchain facts
+  meta/logs/                fmt/clippy/test/perf/package verification logs
+                            ($TOTAL tests passing at backup time)
+  SHA256SUMS                checksums of the archive and every package
+
+What is intentionally excluded
+  target/      (~9 GB build artifacts; rebuild with: cargo build --release --locked)
+  .toolchain/  (local Rust toolchain; install Rust 1.85+ or copy .toolchain if wanted)
+  plugins/     (DSH harness local plugin, not part of Tridim)
+Runtime requirement: libxkbcommon (the tridim binary links libxkbcommon.so.0).
+
+Verify
+  cd $(dirname "$OUT")
+  sha256sum -c $NAME/SHA256SUMS
+  tar -xzf $NAME/tridim-workspace.tar.gz -C /tmp/tridim-check
+  cd /tmp/tridim-check && git fsck --full && git status
+  cargo build --release --locked && cargo test --workspace
+
+Restore
+  cp -a $NAME/repo /path/to/Tridim      # or extract the archive
+  # then follow docs/HANDOVER.md §2/§7
+INFO
+
+# --- checksums and verification -------------------------------------------
+(
+    cd "$OUT"
+    sha256sum tridim-workspace.tar.gz > SHA256SUMS
+    if compgen -G "repo/dist/*.deb" > /dev/null; then
+        ( cd repo/dist && sha256sum *.deb *.rpm *.pkg.tar.zst *.tar.gz ) \
+            | sed 's#  #  repo/dist/#' >> SHA256SUMS
+    fi
+)
+echo "==> verifying backup"
+(
+    cd "$OUT" && sha256sum -c --quiet SHA256SUMS
+)
+VERIFY_DIR="$(mktemp -d)"
+trap 'rm -rf "$VERIFY_DIR"' EXIT
+tar -xzf "$OUT/tridim-workspace.tar.gz" -C "$VERIFY_DIR"
+(
+    cd "$VERIFY_DIR"
+    git fsck --full 2>&1 | grep -v '^dangling' | grep . && {
+        echo "error: git fsck reported problems" >&2; exit 1;
+    }
+    STATUS="$(git status --porcelain --untracked-files=normal)"
+    if [[ -z "$DIRTY" && -n "$STATUS" ]]; then
+        echo "error: extracted tree is not clean although source was" >&2
+        echo "$STATUS" >&2
+        exit 1
+    fi
+    echo "    extracted git tree: ok (HEAD $(git rev-parse --short HEAD))"
+)
+
+echo
+echo "backup complete: $OUT"
+echo "  repo bytes: $REPO_BYTES, archive bytes: $ARCHIVE_BYTES"
+echo "  see $OUT/meta/BACKUP_INFO.txt"

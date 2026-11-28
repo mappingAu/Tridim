@@ -467,7 +467,7 @@ and applies policy:
 1. shell/UI `z_priority` dominates (notifications/panel can sit above 3D);
 2. nearest surface at equal priority;
 3. for touch, if the top hits are within the ambiguity distance, preserve the
-   focused layer (see [touch spec](03-input-touch.md#depth-ambiguity));
+   focused layer (see [touch spec](03-input-touch.md#44-depth-ambiguity));
 4. repeated tap cycles the ordered hits for WM-owned targets (TD-022 for
    alpha masks).
 

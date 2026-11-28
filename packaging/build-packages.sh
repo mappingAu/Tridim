@@ -34,6 +34,7 @@ install -Dm644 packaging/tridim-headless.service \
   "$STAGE/usr/lib/systemd/user/tridim-headless.service"
 install -Dm644 README.md "$STAGE/usr/share/doc/tridim/README.md"
 install -Dm644 KNOWN_LIMITATIONS.md "$STAGE/usr/share/doc/tridim/KNOWN_LIMITATIONS.md"
+install -Dm644 docs/HANDOVER.md "$STAGE/usr/share/doc/tridim/HANDOVER.md"
 install -Dm644 CHANGELOG.md "$STAGE/usr/share/doc/tridim/CHANGELOG.md"
 install -Dm644 SECURITY.md "$STAGE/usr/share/doc/tridim/SECURITY.md"
 install -Dm644 LICENSE-MIT "$STAGE/usr/share/doc/tridim/LICENSE-MIT"

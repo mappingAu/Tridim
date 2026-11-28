@@ -22,6 +22,21 @@
 - Packages now include `tridim-nested`, xkbcommon dependency, and a build shim
   for systems with only `libxkbcommon.so.0`.
 
+### Documentation and handover
+
+- New `docs/HANDOVER.md`: environment facts, build/verify commands, Git
+  conventions, ten known traps found during the documentation audit, and
+  backup/restore instructions. Shipped inside the packages.
+- `scripts/backup-workspace.sh`: verifies the checkout, runs
+  fmt/clippy/tests/perf/packages, then writes a self-checking handover backup
+  (Git tree + archive + logs + checksums).
+- Fixed a broken documentation anchor (`03-input-touch.md#depth-ambiguity`),
+  completed the crate map with `tridim-wayland`/`tridim-nested`, corrected the
+  container build command (`libxkbcommon-devel`) and the `PKGBUILD` source
+  (complete tree via VCS), and cleaned up the Python example's usage text and
+  output noise.
+- `.gitignore` now also covers Python/Rust analyzer caches.
+
 ### Known gaps
 
 DRM/KMS, output management, dmabuf/GPU, popups/subsurfaces, configure/resize,

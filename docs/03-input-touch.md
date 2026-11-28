@@ -222,7 +222,7 @@ Why not enlarge rendered targets? It would change the visual layout and cause
 overlaps. Why not require 44 px content? Existing apps are not resizable that
 way; padding preserves their layout while keeping touch usable.
 
-### 4.4 Depth ambiguity (the important part)
+### 4.4 Depth ambiguity
 
 Overlapping windows on nearly the same plane are common in a 3D desktop. A ray
 can hit several surfaces at different depths. Tridim does **not** simply pick
