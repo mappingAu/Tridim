@@ -106,6 +106,7 @@ run_log() {
     else
         echo "    $name: FAILED (see meta/logs/$name.log)"
         echo "error: verification step '$name' failed; not producing a misleading backup" >&2
+        rm -rf "$OUT"
         exit 1
     fi
 }
@@ -191,9 +192,12 @@ trap 'rm -rf "$VERIFY_DIR"' EXIT
 tar -xzf "$OUT/tridim-workspace.tar.gz" -C "$VERIFY_DIR"
 (
     cd "$VERIFY_DIR"
-    git fsck --full 2>&1 | grep -v '^dangling' | grep . && {
-        echo "error: git fsck reported problems" >&2; exit 1;
-    }
+    FSCK_PROBLEMS="$(git fsck --full --no-dangling 2>&1 || true)"
+    if [[ -n "$FSCK_PROBLEMS" ]]; then
+        echo "error: git fsck reported problems:" >&2
+        echo "$FSCK_PROBLEMS" >&2
+        exit 1
+    fi
     STATUS="$(git status --porcelain --untracked-files=normal)"
     if [[ -z "$DIRTY" && -n "$STATUS" ]]; then
         echo "error: extracted tree is not clean although source was" >&2
