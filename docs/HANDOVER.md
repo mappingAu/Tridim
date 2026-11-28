@@ -191,7 +191,7 @@ the evaluation session; copy it to the NTFS drive once it mounts read-write):
 | Date (UTC) | Destination | Contents / notes |
 | --- | --- | --- |
 | 2026-11-28 | `/run/media/mapping/B3636275AF49E5F0/bkups/` | **Not written.** The NTFS drive (`/dev/sdb2`, NTFS) was mounted read-only (`fuseblk ro` via udisks2) and the agent session cannot remount it or raise privileges. The drive also unmounted on a device reboot. `scripts/backup-retry.sh <dir>` waits for a writable mount, then runs the verified backup. |
-| 2026-11-28 | `deliverables/` of the workspace (`/home/mapping/Tridim/deliverables/`) | Complete fallback handover kit, verified end-to-end: `tridim-backup-20261128T035643Z/` (bundle, git HEAD `5267c90`, tag `v0.1.0-handover`), `toolchain/` (Rust 1.99.1 + rustup settings), `vendor/` (296 crates + config, cold `cargo build --offline` verified), `HANDOVER.md`, `tridim.kdl`, `tridim.PKGBUILD`, `backup-run.log`. |
+| 2026-11-28 | `deliverables/` of the workspace (`/home/mapping/Tridim/deliverables/`) | Complete fallback handover kit, verified end-to-end: `tridim-backup-20261128T040827Z/` (bundle, git HEAD `fa15379`, tag `v0.1.0-handover`), `toolchain/` (Rust 1.99.1 + rustup settings), `vendor/` (296 crates + config, cold `cargo build --offline` verified), `HANDOVER.md`, `tridim.kdl`, `tridim.PKGBUILD`, `backup-run.log`. |
 
 ### Restoring
 
