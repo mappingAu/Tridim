@@ -61,8 +61,9 @@ rm -f "$PROBE"
 TREE_EXCLUDES=()
 # Mode-only differences (100644 <-> 100755) are noise from NTFS/FAT copies,
 # umask and archive extraction; they do not make the tree dirty.
-DIRTY="$(git status --porcelain --untracked-files=normal | grep -vE '^ M [^ ]+$' )"
-MODE_ONLY="$(git status --porcelain --untracked-files=normal | grep -cE '^ M [^ ]+$' || true)"
+PORCELAIN="$(git status --porcelain --untracked-files=normal || true)"
+DIRTY="$(printf '%s\n' "$PORCELAIN" | grep -vE '^ M [^ ]+$' | grep . || true)"
+MODE_ONLY="$(printf '%s\n' "$PORCELAIN" | grep -cE '^ M [^ ]+$' || true)"
 if [[ -n "$DIRTY" && "$ALLOW_DIRTY" -ne 1 ]]; then
     echo "error: working tree has uncommitted changes; commit them or pass --allow-dirty" >&2
     echo "$DIRTY" >&2
@@ -166,12 +167,12 @@ tar -C "$OUT/repo" --owner=0 --group=0 --numeric-owner -cf - . \
 # NTFS/FAT/exFAT do not store POSIX modes: the copy above may leave every file
 # at 0777. Re-apply the modes recorded in the git index and re-check the tree.
 if [[ -z "$(git status --porcelain --untracked-files=normal)" ]]; then
-    git -C "$OUT/repo" ls-files -s | while read -r mode _blob _stage path; do
+    while read -r mode _blob _stage path; do
         case "$mode" in
             100755) chmod u+x,go+x "$OUT/repo/$path" 2>/dev/null || true ;;
             100644) chmod go-w "$OUT/repo/$path" 2>/dev/null || true ;;
         esac
-    done
+    done < <(git -C "$OUT/repo" ls-files -s)
     chmod 755 "$OUT"/../ 2>/dev/null || true
     if [[ "$(git -C "$OUT/repo" config --get core.filemode)" == "false" ]]; then
         echo "    note: copied tree reports core.filemode=false (filesystem has no POSIX modes)"
