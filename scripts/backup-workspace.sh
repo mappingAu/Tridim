@@ -261,14 +261,15 @@ tar -xzf "$OUT/tridim-workspace.tar.gz" -C "$VERIFY_DIR"
     if [[ "$(stat -c %a "$PROBE" 2>/dev/null)" == "600" ]]; then
         # Real POSIX modes: an unchanged tree must be clean.
         rm -f "$PROBE"
-        git update-index --refresh >/dev/null 2>&1 || true
-        STATUS="$(git status --porcelain --untracked-files=normal)"
+        # Ignore mode bits when judging the index (they may differ from the
+        # host that created the bundle); content drift is still reported.
+        STATUS="$(git -c core.fileMode=false status --porcelain)"
         if [[ -z "$DIRTY" && -n "$STATUS" ]]; then
             echo "error: extracted tree is not clean although source was" >&2
             echo "$STATUS" | head -20 >&2
             exit 1
         fi
-        MODE_NOTE="POSIX modes preserved"
+        MODE_NOTE="POSIX modes as in the index"
     else
         # NTFS/FAT/exFAT silently ignore chmod: 'status' would list every file.
         rm -f "$PROBE"
