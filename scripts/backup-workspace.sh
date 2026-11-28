@@ -139,6 +139,22 @@ tar -C "$ROOT" -cf - \
     "${TREE_EXCLUDES[@]}" \
     . | tar -C "$OUT/repo" -xf -
 
+# Offline-toolchain kit: crate cache + registry index + rustup settings so the
+# backup can be built on a machine without network access. The Rust binary
+# toolchain itself is large; copy .toolchain/ separately if needed.
+echo "==> packaging offline toolchain kit"
+TOOLKIT="$OUT/meta/toolchain-kit"
+mkdir -p "$TOOLKIT"
+if [[ -d .toolchain/cargo/registry/cache ]]; then
+    tar -C .toolchain/cargo/registry/cache -cf - . \
+        | zstd -19 -T0 -q -o "$TOOLKIT/offline-crates-registry.tar.zst"
+    tar -C .toolchain/cargo/registry/index/index.crates.io-1949cf8c6b5b557f \
+        -cf - . | zstd -19 -T0 -q -o "$TOOLKIT/offline-registry-index.tar.zst"
+fi
+if [[ -f .toolchain/rustup/settings.toml ]]; then
+    cp .toolchain/rustup/settings.toml "$TOOLKIT/rustup-settings.toml"
+fi
+
 echo "==> archiving"
 tar -C "$OUT/repo" --owner=0 --group=0 --numeric-owner -cf - . \
     | gzip -9n > "$OUT/tridim-workspace.tar.gz"
@@ -188,6 +204,10 @@ INFO
     if compgen -G "repo/dist/*.deb" > /dev/null; then
         ( cd repo/dist && sha256sum *.deb *.rpm *.pkg.tar.zst *.tar.gz ) \
             | sed 's#  #  repo/dist/#' >> SHA256SUMS
+    fi
+    if compgen -G "meta/toolchain-kit/*.zst" > /dev/null; then
+        ( cd meta/toolchain-kit && sha256sum *.zst ) \
+            | sed 's#  #  meta/toolchain-kit/#' >> SHA256SUMS
     fi
 )
 echo "==> verifying backup"

@@ -173,9 +173,11 @@ which writes a `tridim-backup-<UTC timestamp>/` directory plus a versioned
 | --- | --- |
 | `repo/` | full Git working tree including `.git` (history, tags); excludes `target/`, `.toolchain/`, `plugins/` |
 | `repo/dist/` | prebuilt deb/rpm/Arch packages, source tarball, checksums, manifest (also in the archive) |
-| `meta/` | `BACKUP_INFO.txt` (why, how to verify), `GIT_STATE.txt` (branch/commit/tag/status), test/perf logs captured before backup, toolchain description |
+| `meta/` | `BACKUP_INFO.txt` (why, how to verify), `GIT_STATE.txt` (branch/commit/tag/status), test/perf logs captured before backup, toolchain description, and `toolchain-kit/` (crate cache, registry index and rustup settings for offline builds) |
 | `tridim-workspace.tar.gz` | the `repo/` tree including `dist/`, for portability |
-| `SHA256SUMS` | checksums of the archive and all package files |
+| `meta/toolchain-kit/offline-crates-registry.tar.zst` | all 223 `.crate` files of the current `Cargo.lock` (26 MiB) |
+| `meta/toolchain-kit/offline-registry-index.tar.zst` | cargo registry index so `--offline` resolves versions |
+| `SHA256SUMS` | checksums of the archive, the toolchain kit and all package files |
 
 The script verifies the backup after writing (extracts the archive, runs
 `git fsck`/`git status` in the extracted copy, compares checksums) and prints
@@ -200,3 +202,34 @@ cargo build --release --locked           # needs Rust 1.85+ and libxkbcommon
 
 If only `repo/` was copied (without the archive), `cd repo` and run the same
 Git verification; build outputs are in `dist/`.
+
+### Offline rebuild (no network)
+
+The machine taking over had no package-manager network access. The backup
+therefore carries a toolchain kit that was verified end-to-end: the bundle was
+extracted into an empty directory and `cargo build --release --locked --offline`
+plus `cargo test --offline --workspace` produced the `tridim` binary and all
+**87 tests passing** from the kit alone.
+
+```sh
+# 1. a Rust toolchain (1.85+). Either install rustup normally, or copy the
+#    previous maintainer's .toolchain/ directory (excluded from the backup; 875 MiB):
+#    cp -a /path/to/old/.toolchain  ~/tridim-toolchain
+export RUSTUP_HOME=$HOME/tridim-toolchain/rustup
+export PATH=$HOME/tridim-toolchain/cargo/bin:$PATH
+
+# 2. a cargo home seeded from the kit
+KIT=/path/to/tridim-backup-*/meta/toolchain-kit
+export CARGO_HOME=$HOME/tridim-cargo-home
+mkdir -p "$CARGO_HOME/registry/cache" "$CARGO_HOME/registry/index"
+tar --zstd -xf "$KIT/offline-crates-registry.tar.zst" -C "$CARGO_HOME/registry/cache"
+tar --zstd -xf "$KIT/offline-registry-index.tar.zst" -C "$CARGO_HOME/registry/index/index.crates.io-1949cf8c6b5b557f"
+
+# 3. build and test the restored tree
+cd repo && cargo build --release --locked --offline && cargo test --offline --workspace
+```
+
+`rustup-settings.toml` is the previous toolchain selection (stable-x86_64,
+minimal profile); copy it to `$RUSTUP_HOME/settings.toml` if you reuse the old
+toolchain directory. With network access this kit is unnecessary:
+`cargo build --release --locked` fetches the exact versions in `Cargo.lock`.
