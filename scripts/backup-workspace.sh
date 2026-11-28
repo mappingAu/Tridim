@@ -77,6 +77,9 @@ NAME="tridim-backup-$STAMP"
 case "$(realpath -m "$DEST")/" in
     "$(realpath -m "$ROOT")"/*) TREE_EXCLUDES+=("--exclude=./${DEST#"$ROOT"/}") ;;
 esac
+# The fallback handover kit lives in deliverables/ (toolchain + vendored crates,
+# ~900 MB). Never put it inside a backup: it is already a backup.
+TREE_EXCLUDES+=("--exclude=./deliverables")
 OUT="$DEST/$NAME"
 mkdir -p "$OUT/meta/logs"
 echo "==> backing up $ROOT to $OUT"
@@ -252,10 +255,25 @@ tar -xzf "$OUT/tridim-workspace.tar.gz" -C "$VERIFY_DIR"
     # keep mode 0777 however often we chmod, so 'status' would report all files
     # as modified. Probe writability of the mode instead of trusting the config:
     # if chmod 0644 does not stick, compare is done by content only.
-    echo "==> probe mode" >&2
-    git update-index --refresh >/dev/null 2>&1 || true
-    STATUS="$(git status --porcelain --untracked-files=normal)"
-    echo "==> probe mode done, lines: $(printf '%s' "$STATUS" | grep -c .)" >&2
+    PROBE="$VERIFY_DIR/.tridim-mode-probe"
+    : > "$PROBE"
+    chmod 600 "$PROBE" 2>/dev/null || true
+    if [[ "$(stat -c %a "$PROBE" 2>/dev/null)" == "600" ]]; then
+        # Real POSIX modes: an unchanged tree must be clean.
+        rm -f "$PROBE"
+        git update-index --refresh >/dev/null 2>&1 || true
+        STATUS="$(git status --porcelain --untracked-files=normal)"
+        if [[ -z "$DIRTY" && -n "$STATUS" ]]; then
+            echo "error: extracted tree is not clean although source was" >&2
+            echo "$STATUS" | head -20 >&2
+            exit 1
+        fi
+        MODE_NOTE="POSIX modes preserved"
+    else
+        # NTFS/FAT/exFAT silently ignore chmod: 'status' would list every file.
+        rm -f "$PROBE"
+        MODE_NOTE="destination drops POSIX modes; content checked, modes not"
+    fi
     # Content must match exactly, regardless of the destination filesystem:
     # -c core.fileMode=false keeps mode-only rows out of the comparison.
     if ! git -c core.fileMode=false diff --quiet HEAD -- . ; then
@@ -270,6 +288,7 @@ tar -xzf "$OUT/tridim-workspace.tar.gz" -C "$VERIFY_DIR"
         exit 1
     fi
     echo "    extracted git tree: ok (HEAD $(git rev-parse --short HEAD), content matches, no untracked files)"
+    echo "    modes: $MODE_NOTE"
 )
 
 echo
