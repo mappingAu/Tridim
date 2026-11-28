@@ -19,3 +19,7 @@ __pycache__/
 *.rlib
 *.d
 rust-toolchain
+
+# Local/backup drop boxes; bundles are handed over out-of-tree
+/backups/
+/backups-*/
