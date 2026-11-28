@@ -58,6 +58,7 @@ if ! ( : > "$PROBE" ) 2>/dev/null; then
 fi
 rm -f "$PROBE"
 
+TREE_EXCLUDES=()
 DIRTY="$(git status --porcelain --untracked-files=normal)"
 if [[ -n "$DIRTY" && "$ALLOW_DIRTY" -ne 1 ]]; then
     echo "error: working tree has uncommitted changes; commit them or pass --allow-dirty" >&2
@@ -67,6 +68,11 @@ fi
 
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 NAME="tridim-backup-$STAMP"
+# Never back the backup up: if the destination is inside the checkout (e.g.
+# ./backups), it must be excluded from the tree copy or tar recurses into it.
+case "$(realpath -m "$DEST")/" in
+    "$(realpath -m "$ROOT")"/*) TREE_EXCLUDES+=("--exclude=./${DEST#"$ROOT"/}") ;;
+esac
 OUT="$DEST/$NAME"
 mkdir -p "$OUT/meta/logs"
 echo "==> backing up $ROOT to $OUT"
@@ -130,6 +136,7 @@ tar -C "$ROOT" -cf - \
     --exclude='./target' \
     --exclude='./.toolchain' \
     --exclude='./plugins' \
+    "${TREE_EXCLUDES[@]}" \
     . | tar -C "$OUT/repo" -xf -
 
 echo "==> archiving"
