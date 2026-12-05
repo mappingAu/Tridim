@@ -18,14 +18,14 @@ frontends:
 | `crates/tridim-config` | strict KDL parser with line/column diagnostics, atomic hot reload, budgeted Rhai hosts | complete + tested |
 | `crates/tridim-api` | 3D layer protocol v1 (framed JSON + SCM_RIGHTS), Rust client | complete + e2e |
 | `crates/tridim-compositor` | headless runtime, focus/layer lifecycle, IPC broker, deterministic CPU renderer | complete + tested |
-| `crates/tridim-wayland` | real xdg-shell/`wl_shm` host (Smithay, pure-Rust Wayland backend), SHM→scene texture upload, seat input, one static `wl_output` | M1 bootstrap + real-client test |
+| `crates/tridim-wayland` | real xdg-shell/`wl_shm` host (Smithay, pure-Rust Wayland backend), SHM→scene texture upload, xdg_popup/wl_subsurface compositing, popup grab dismissal, seat input, one static `wl_output` | M1 bootstrap + real-client tests |
 | `crates/tridim-nested` | `tridim-nested` winit/softbuffer presenter that runs Tridim inside an existing desktop window | compile-checked only → **TD-025** |
 | `crates/tridim-de` | 3D shell models: arc panel, notification stack, spatial launcher, hit testing | models + tests |
 | `crates/tridim-cli` | the `tridim` binary | complete for headless use |
 
 **Do not treat this as a daily-driver session yet.** The critical open items
-(DRM/KMS, GPU + DMA-BUF, popups/subsurfaces, IME, clipboard/DnD, shell process,
-session/lock) are listed with severity, current behaviour and completion path
+(DRM/KMS, GPU + DMA-BUF, server-side decorations, IME, clipboard/DnD, shell
+process, session/lock) are listed with severity, current behaviour and completion path
 in [`../KNOWN_LIMITATIONS.md`](../KNOWN_LIMITATIONS.md) as **TD-001…TD-026**.
 Every partial capability in the availability matrix in
 [`00-overview.md`](00-overview.md#complete-availability-matrix) maps to one TD.
@@ -53,7 +53,7 @@ these commands reproduce the verification:
 export CARGO_HOME=$PWD/.toolchain/cargo RUSTUP_HOME=$PWD/.toolchain/rustup
 export PATH=$CARGO_HOME/bin:$PATH
 
-cargo test --workspace                     # 87 tests, all passing at handover
+cargo test --workspace                     # 89 tests, all passing at handover
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 scripts/perf-gate.sh                       # CPU renderer gate, p99 < 50 ms
@@ -123,6 +123,16 @@ meet them unaware.
    the Git tag as its VCS source.
 10. **System has no `cargo`/`rustc` on `PATH`** — always use the `.toolchain`
     exports above (or install Rust).
+11. **Popup/subsurface commits can precede the parent's mapping.** The host
+    parks a child surface's buffer until the parent node has a texture, then
+    maps it on the parent's next commit (`refresh_children`). If you add a new
+    child role, keep that path: creating the scene node eagerly panics with a
+    missing parent.
+12. **Popups are dismissed on focus changes, not only explicit grabs.** The
+    nested presenter sends `FocusNode` when the picked node changes; the host
+    sends `popup_done` and removes the plane for every popup not containing the
+    new target. Escape does the same. Test both paths before changing the input
+    routing.
 
 ## 5. Documentation map and conventions
 
@@ -151,12 +161,14 @@ describe future behaviour, but must mark it — use the matrix statuses
 Ordered by what unblocks the most (see [milestones](07-milestones.md)):
 
 1. **TD-025** — run `tridim-nested` inside a VM with a virtual display; it is
-   the fastest path to a usable interactive demo and will surface popup/CSD
+   the fastest path to a usable interactive demo and will surface CSD/IME
    issues early.
 2. **TD-001 / TD-002** — DRM/KMS + Vulkan + DMA-BUF; the Smithay host and the
    runtime boundary are already in place.
-3. **TD-026** — popups/subsurfaces/xdg-decoration compositing; without them,
-   menus in real apps are invisible.
+3. **TD-026 (decorations)** — popups and subsurfaces are composited and tested
+   as of 2026-12-05; only server-side decoration negotiation/rendering is left.
+   Without it, non-CSD clients run undecorated (no title bar), which limits the
+   VM app matrix.
 4. Then IME (TD-003), clipboard/DnD (TD-004/005), shell (TD-012), session
    restore (TD-008) and lock/power (TD-010).
 

@@ -13,9 +13,11 @@ protocol.
 > This repository contains a compiling, tested Rust core: scene graph, orbit
 > camera, layouts, touch/gesture recognizer, ray picking, KDL+Rhai configuration,
 > the 3D layer protocol and server, a deterministic software renderer, DE models,
-> real xdg-shell/SHM client hosting, an experimental nested presenter, and real
-> deb/rpm/Arch packaging. The DRM/KMS session, GPU/DMA-BUF import, IME,
-> clipboard/portal and the GTK shell process remain specified-but-unimplemented;
+> real xdg-shell/SHM client hosting (including `xdg_popup` menus and
+> `wl_subsurface` content), an experimental nested presenter, and real
+> deb/rpm/Arch packaging. The DRM/KMS session, GPU/DMA-BUF import, server-side
+> decorations, IME, clipboard/portal and the GTK shell process remain
+> specified-but-unimplemented;
 > see [`KNOWN_LIMITATIONS.md`](KNOWN_LIMITATIONS.md). Every gap has a milestone
 > and an implementation path; there are no silent placeholders.
 
@@ -82,6 +84,7 @@ composited it in 3D. This is the M1 protocol bootstrap, not a mock.
 | 3D layer protocol, SCM_RIGHTS framing, Rust client, Python client | implemented + e2e test |
 | Headless IPC server, focus/touch event routing, session socket | implemented + e2e test |
 | Real xdg-shell/wl_shm client hosting, SHM texture upload, seat input | implemented + real Wayland-client test |
+| xdg_popup menus/tooltips and wl_subsurface compositing, popup dismissal | implemented + real-client popup/subsurface test |
 | Experimental nested winit/softbuffer presenter | compile-checked; VM validation TD-025 |
 | Deterministic software renderer, PNG regression | implemented + baseline |
 | DE panel/notification/launcher 3D models and hit tests | implemented + tests |
@@ -142,11 +145,13 @@ scripts/perf-gate.sh
 packaging/build-packages.sh
 ```
 
-All automated tests run headlessly, including a real xdg-shell client that
-connects to Tridim over a Unix socket. **Do not start Tridim on the physical
-machine under test.** Use a VM, a container, or the headless target; the test
-plan in [`docs/08-qa.md`](docs/08-qa.md) targets a two-screen VM whose lower
-screen is the touch device.
+All automated tests run headlessly, including real xdg-shell clients that
+connect to Tridim over a Unix socket; one creates a toplevel, an xdg_popup and
+a wl_subsurface and asserts their scene geometry, rendered pixels and popup
+dismissal. **Do not start Tridim on the physical machine under test.** Use a
+VM, a container, or the headless target; the test plan in
+[`docs/08-qa.md`](docs/08-qa.md) targets a two-screen VM whose lower screen is
+the touch device.
 
 ## License
 

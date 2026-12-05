@@ -147,7 +147,7 @@ docs, no implementation yet; **—** not applicable. Every ◐/○ has an issue 
 
 | Capability | Status | What exists / what is missing | Completion path |
 | --- | --- | --- | --- |
-| Real 2D window hosting, mapping, resize | ◐ | Real xdg-shell/wl_shm clients map to scene planes with copied RGBA textures; one static wl_output; keyboard/pointer/touch delivered; no DRM/KMS, multi-output, dmabuf, configure/resize policy or popups | TD-001/002, M1: output + dmabuf + configure; TD-026 for popups |
+| Real 2D window hosting, mapping, resize | ◐ | Real xdg-shell/wl_shm clients map to scene planes with copied RGBA textures; popups and subsurfaces are composited as positioned children with input routing and popup dismissal; one static wl_output; keyboard/pointer/touch delivered; no DRM/KMS, multi-output, dmabuf, configure/resize policy or server-side decorations | TD-001/002, M1: output + dmabuf + configure; TD-026 for decorations |
 | Focus, activation, raise/stack | ◐ | Focus state, `z_priority`, focus-preserving tie-break, focus events; real clients receive keyboard/pointer focus; no xdg-activation/foreign-toplevel or per-output focus | TD-001, M1: activation tokens, focus-stealing prevention, per-output focus |
 | IME / text input in 3D | ○ | API `TextInputEvent` and caret anchor types; no text-input-v3/IME popup scene integration | TD-003, M2: text-input-v3 + input-method-v2, caret-plane billboard, candidate clamping |
 | Clipboard and primary selection | ○ | API `ClipboardOffer` types; no wl_data_device/data-control bridge | TD-004, M2: data-control protocol, portal fallback, MIME allow-list |
@@ -158,7 +158,7 @@ docs, no implementation yet; **—** not applicable. Every ◐/○ has an issue 
 | Crash recovery | ○ | Layer fd ownership and client disconnect cleanup; no watchdog/journal/reconnect | TD-009, M2: supervisor + journal + clients re-handshake with `instance_key` |
 | Lock screen and power | ○ | DE lock-screen state flag, `lock-on-suspend` config; no ext-session-lock-v1 or logind | TD-010, M2: ext-session-lock-v1, logind idle/suspend, PAM lock helper |
 | Accessibility / screen readers | ◐ | Flattened `accessibility_tree()` with screen rects/focus/depth; no AT-SPI bridge or 3D spatial descriptions | TD-011, M3: AT-SPI2 bridge, stable roles/names, spatial announcement policy |
-| 2D app compatibility as planes | ◐ | Real SHM clients copied into planes and rendered by the CPU path; no dmabuf/GPU, configure/resize, popups or CSD/SSD policy | TD-001/002, M1/M2 |
+| 2D app compatibility as planes | ◐ | Real SHM clients copied into planes and rendered by the CPU path, including xdg_popup menus/tooltips and wl_subsurface content; no dmabuf/GPU, configure/resize or server-side decoration policy | TD-001/002, M1/M2; TD-026 for decorations |
 | Pointer capture / relative motion | ○ | Protocol `PointerLock` capability is deny-by-default; no zwp_relative_pointer/pointer-constraints bridge | TD-001, M2 |
 | Fullscreen / direct scanout | ○ | API flags/capability negotiation; no output policy/direct scanout | TD-007/016, M3 |
 | HDR / color management | ○ | Renderer abstraction and wallpaper colors; no wp-color-management, HDR metadata, PQ/HLG | TD-016, M3 |

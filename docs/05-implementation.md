@@ -243,8 +243,9 @@ Wayland host, renders the runtime at 1280×720, scales to the window, and maps
 pointer/touch/keyboard events either to a 2D client (via surface-local
 coordinates) or to the WM (via runtime picking). It is intentionally marked
 experimental: the GUI loop could not be run in the display-less evaluation
-environment, and popup/subsurface/IME/configure-resize behaviour needs the VM
-matrix (TD-025/TD-026).
+environment, so IME/configure-resize behaviour and the full app matrix still
+need the VM (TD-025). Popup and subsurface compositing are covered headlessly
+by `crates/tridim-wayland/tests/popup_subsurface.rs`.
 
 ## 10. Performance budgets and observability
 
@@ -310,8 +311,9 @@ physical display (M1/M3).
 - The runtime does not yet consume Rhai hooks for rules/gestures/layouts;
   API gesture observation for app-owned 3D touch streams is implemented, but
   WM-level forwarding remains TD-014. The gaps are TD-013/TD-014.
-- The Wayland host has no DRM/output, dmabuf, popup/subsurface, decoration,
-  activation or IME path yet (TD-001/TD-002/TD-026); it is a protocol bootstrap,
+- The Wayland host has no DRM/output, dmabuf, decoration, activation or IME
+  path yet (TD-001/TD-002/TD-026); popups and subsurfaces are composited as
+  scene children. It is still a protocol bootstrap,
   not a complete session.
 - The IPC server is single-threaded per client with a writer thread; it is not
   yet integrated with a compositor event loop. The boundary (runtime + effects)

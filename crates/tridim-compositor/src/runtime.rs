@@ -491,9 +491,94 @@ impl Runtime {
         self.surface_textures.get(&node)
     }
 
-    /// Adds a 3D layer with a server-assigned [`LayerId`].
-    /// Removes a 2D window and its texture. Used by the Wayland frontend when
-    /// an xdg_toplevel is destroyed. Idempotent.
+    /// Adds a transient child surface - an `xdg_popup` or a `wl_subsurface` -
+    /// to a mapped 2D window. `offset_px` is the child's top-left corner in the
+    /// parent's buffer pixels and `size_px` its buffer size. The plane is sized
+    /// in metres from the parent's current scale and attached to the parent
+    /// node, so it follows the window through reflows and camera moves.
+    /// `depth_m` is the offset along the parent's +Z: render it above the
+    /// parent plane without z-fighting (popups use a larger offset than
+    /// subsurfaces).
+    pub fn add_child_surface(
+        &mut self,
+        parent: NodeId,
+        offset_px: (i32, i32),
+        size_px: (u32, u32),
+        depth_m: f32,
+        name: impl Into<String>,
+    ) -> Option<NodeId> {
+        if size_px.0 == 0 || size_px.1 == 0 {
+            return None;
+        }
+        let scale = self.window_pixel_scale(parent)?;
+        let size = Vec2::new(size_px.0 as f32 * scale.x, size_px.1 as f32 * scale.y);
+        let mut surface = Surface2d::new(size, String::new(), String::new());
+        surface.buffer = 0;
+        surface.decorated = false;
+        let node = self.scene.add_node(NodeKind::Surface2d(surface), name);
+        if self.scene.attach(parent, node).is_err() {
+            let _ = self.scene.remove_subtree(node);
+            return None;
+        }
+        self.place_child_surface(node, parent, offset_px, size_px, depth_m);
+        Some(node)
+    }
+
+    /// Moves and resizes a child surface created by [`add_child_surface`].
+    /// Call again when the parent's buffer or size changes.
+    pub fn place_child_surface(
+        &mut self,
+        child: NodeId,
+        parent: NodeId,
+        offset_px: (i32, i32),
+        size_px: (u32, u32),
+        depth_m: f32,
+    ) {
+        let Some(scale) = self.window_pixel_scale(parent) else {
+            return;
+        };
+        let Some(parent_size) = self.scene.get(parent).and_then(|n| n.kind.size()) else {
+            return;
+        };
+        let pivot = self
+            .scene
+            .get(parent)
+            .map(|n| n.pivot())
+            .unwrap_or(Vec3::ZERO);
+        let w = size_px.0 as f32 * scale.x;
+        let h = size_px.1 as f32 * scale.y;
+        // Parent-local frame: origin at the parent's pivot, +Y up, +Z towards
+        // the camera. Child offsets are measured from the parent's top-left.
+        let centre = Vec3::new(
+            -parent_size.x * 0.5 + offset_px.0 as f32 * scale.x + w * 0.5,
+            parent_size.y * 0.5 - offset_px.1 as f32 * scale.y - h * 0.5,
+            depth_m,
+        );
+        if let Some(node) = self.scene.get_mut(child) {
+            node.transform.translation = pivot + centre;
+            if let NodeKind::Surface2d(surface) = &mut node.kind {
+                surface.size = Vec2::new(w, h);
+            }
+        }
+    }
+
+    /// Metres per buffer pixel for a mapped 2D window, derived from its plane
+    /// size and texture size. Aspect-preserving layout keeps both axes equal.
+    fn window_pixel_scale(&self, node: NodeId) -> Option<Vec2> {
+        let size = self.scene.get(node)?.kind.size()?;
+        let texture = self.surface_textures.get(&node)?;
+        if texture.width == 0 || texture.height == 0 {
+            return None;
+        }
+        Some(Vec2::new(
+            size.x / texture.width as f32,
+            size.y / texture.height as f32,
+        ))
+    }
+
+    /// Removes a 2D window (or a child surface) and its texture. Used by the
+    /// Wayland frontend when an xdg_toplevel/popup/subsurface is destroyed.
+    /// Idempotent.
     pub fn remove_window_2d(&mut self, node: NodeId) {
         self.surface_textures.remove(&node);
         self.windows.remove(&node);
@@ -2602,6 +2687,52 @@ mod tests {
             .camera
             .project(top, rt.viewport)
             .expect("window top projected")
+    }
+
+    #[test]
+    fn child_surfaces_follow_the_parent_plane() {
+        let mut rt = runtime();
+        let parent = rt.add_window_2d("app", "Window", Vec2::new(320.0, 200.0));
+        rt.set_surface_texture(parent, 320, 200, Arc::new(vec![0u8; 320 * 200 * 4]));
+        let size = rt.scene.get(parent).unwrap().kind.size().unwrap();
+        let scale = size.y / 200.0;
+        let pivot = rt.scene.get(parent).unwrap().pivot();
+
+        let child = rt
+            .add_child_surface(parent, (10, 10), (80, 60), 0.004, "popup")
+            .expect("child surface");
+        let node = rt.scene.get(child).unwrap();
+        assert_eq!(node.parent, Some(parent));
+        let expected = pivot
+            + Vec3::new(
+                -size.x * 0.5 + 10.0 * scale + 40.0 * scale,
+                size.y * 0.5 - 10.0 * scale - 30.0 * scale,
+                0.004,
+            );
+        assert!(
+            (node.transform.translation - expected).length() < 1.0e-4,
+            "child at {:?}, expected {expected:?}",
+            node.transform.translation
+        );
+        let NodeKind::Surface2d(surface) = &node.kind else {
+            panic!("child is not a 2D surface");
+        };
+        assert!((surface.size.x - 80.0 * scale).abs() < 1.0e-4);
+        assert!((surface.size.y - 60.0 * scale).abs() < 1.0e-4);
+
+        // Replacing the parent texture with a higher-resolution one halves
+        // metres-per-pixel; the same pixel offset then covers half the plane.
+        rt.set_surface_texture(parent, 640, 400, Arc::new(vec![0u8; 640 * 400 * 4]));
+        rt.place_child_surface(child, parent, (10, 10), (80, 60), 0.004);
+        let NodeKind::Surface2d(surface) = &rt.scene.get(child).unwrap().kind else {
+            panic!("child is not a 2D surface");
+        };
+        assert!((surface.size.x - 40.0 * scale).abs() < 1.0e-4);
+        assert!((surface.size.y - 30.0 * scale).abs() < 1.0e-4);
+
+        // Removing the parent removes the whole subtree.
+        rt.remove_window_2d(parent);
+        assert!(rt.scene.get(child).is_none());
     }
 
     #[test]

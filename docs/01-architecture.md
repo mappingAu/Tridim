@@ -229,8 +229,8 @@ SHM (slow but portable). There is no DRM output manager; the wl_output is a
 single logical display. It has no presenter of its own; `tridim run
 --snapshot-every` renders live PNGs, and the experimental `tridim-nested`
 binary presents the same runtime in a winit window for VM testing. DRM/KMS,
-dmabuf, real multi-output, configure/resize policy, decorations and popups are
-still M1. TD-025/TD-026 track the presenter and surface-tree gaps.
+dmabuf, real multi-output and configure/resize policy are still M1;
+server-side decorations are TD-026 and the nested presenter is TD-025.
 
 ## 4. Windows and macOS (optional backends)
 

@@ -47,10 +47,11 @@ Exit evidence (all currently green):
 clients; 3D API content is rendered by the GPU.
 
 **Already bootstrapped in the workspace:** real xdg-shell/wl_shm clients,
-SHM-to-scene upload, seat input (verified by a real client test), one static
-wl_output, and a nested winit presenter for VM use. Still missing for M1 exit:
-DRM/KMS and GPU, dmabuf, real output management, configure/resize/decorations,
-xdg-activation, popups and the VM app matrix.
+SHM-to-scene upload, seat input, xdg_popup and wl_subsurface compositing with
+popup dismissal (verified by real-client tests), one static wl_output, and a
+nested winit presenter for VM use. Still missing for M1 exit: DRM/KMS and GPU,
+dmabuf, real output management, configure/resize, server-side decoration
+negotiation, xdg-activation and the VM app matrix.
 
 Work:
 
@@ -181,7 +182,7 @@ TDs closed: TD-011, TD-016, TD-017, TD-020, TD-021, TD-023, TD-024.
 | 023 live DE panel | M2 | no |
 | 024 script examples wiring | M3 | no |
 | 025 nested presenter VM validation | M1 | yes for nested UI |
-| 026 popups/subsurfaces/decoration | M1 | no |
+| 026 server-side decorations (popups/subsurfaces done) | M2 | no |
 
 ## Why this order
 

@@ -9,6 +9,15 @@
   RGBA textures are copied into the runtime; keyboard, pointer and touch are
   routed through a real seat. An integration test uses a real
   `wayland-client` xdg-shell/wl_shm client and asserts texture + input events.
+- `tridim-wayland`: xdg_popup and wl_subsurface compositing. Child surfaces
+  become positioned scene children of their parent window plane (correct
+  offsets, depth and scale), receive pointer/keyboard input through the same
+  seat, and popups are dismissed with `popup_done` when the user clicks outside
+  or presses Escape. Subsurfaces follow parent reflows/resizes. Covered by a
+  real `wayland-client` popup/subsurface integration test that asserts scene
+  geometry, rendered pixels and dismissal.
+- `tridim-compositor`: `Runtime::add_child_surface`/`place_child_surface` for
+  transient popup/subsurface planes in metres derived from the parent scale.
 - `tridim-nested`: an experimental winit/softbuffer presenter that runs Tridim
   inside an existing desktop window and hosts real clients. Compile-checked;
   VM validation is TD-025.
@@ -39,8 +48,9 @@
 
 ### Known gaps
 
-DRM/KMS, output management, dmabuf/GPU, popups/subsurfaces, configure/resize,
-IME, clipboard/DnD/portal, session restore, lock/power and AT-SPI remain open;
+DRM/KMS, output management, dmabuf/GPU, server-side decorations, popup positioner
+constraint adjustment, configure/resize, IME, clipboard/DnD/portal, session
+restore, lock/power and AT-SPI remain open;
 see `KNOWN_LIMITATIONS.md`.
 
 ## 0.1.0 — 2026-11-12 (M0 reference core)

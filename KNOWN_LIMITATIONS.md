@@ -35,7 +35,7 @@ polish/edge case. All S1/S2 items have a milestone and acceptance test.
 | TD-023 | S3 | DE panel is rendered by the reference renderer but is not a live shell surface | visual model and hit-test math | M2/TD-012 |
 | TD-024 | S3 | Some layout/camera script examples are validated, not applied | `camera-inertia.rhai` demonstrates the hook | M3/TD-013 |
 | TD-025 | S1 | Nested presenter is compile-checked only in this environment | `tridim-nested` links winit/softbuffer and implements render/input bridging, but no virtual display server was available and physical testing is forbidden | Run the VM checklist in docs/08-qa.md; fix popup/IME/CSD gaps discovered there |
-| TD-026 | S2 | Wayland host does not composite popups, subsurfaces or xdg-decoration | menus/tooltips and some CSD shadows may be invisible; top-level content still works | M1: surface-tree compositing, xdg-decoration negotiation, popup grabs; VM app matrix |
+| TD-026 | S2 | No server-side decorations or xdg-decoration negotiation | `xdg_popup` and `wl_subsurface` are now composited as scene children of their parent window (correct offsets, depth, input routing and `popup_done` dismissal, verified with a real `wayland-client` popup + subsurface test); popup positioner `constraint_adjustment` is not applied (popups stay glued to the window plane even near its edge); no `zxdg_decoration_manager_v1` global and no decoration rendering, so GTK/Qt clients use CSD shadows/title bars and non-CSD clients run undecorated | M2: advertise `zxdg_decoration_manager_v1` and draw server-side title bars/frames, or move window chrome into the shell (TD-012) |
 
 ## Scope notes
 

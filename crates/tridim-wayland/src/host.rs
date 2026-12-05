@@ -27,12 +27,13 @@ use smithay::reexports::wayland_server::{
 use smithay::wayland::buffer::BufferHandler;
 use smithay::wayland::compositor::{
     with_states, with_surface_tree_downward, BufferAssignment, CompositorClientState,
-    CompositorHandler, CompositorState, SurfaceAttributes, TraversalAction,
+    CompositorHandler, CompositorState, SubsurfaceCachedState, SurfaceAttributes, TraversalAction,
 };
 use smithay::wayland::output::OutputHandler;
 use smithay::wayland::shell::xdg::XdgToplevelSurfaceData;
 use smithay::wayland::shell::xdg::{
-    PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState,
+    PopupSurface, PositionerState, ToplevelSurface, XdgPopupSurfaceData, XdgShellHandler,
+    XdgShellState,
 };
 use smithay::wayland::shm::{with_buffer_contents, ShmHandler, ShmState};
 use smithay::{
@@ -250,10 +251,48 @@ impl ClientData for ClientState {
     fn disconnected(&self, _client_id: ClientId, _reason: DisconnectReason) {}
 }
 
+/// Role of a mapped `wl_surface` in the scene.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SurfaceRole {
+    Toplevel,
+    /// An `xdg_popup`: positioned relative to its parent surface, drawn in
+    /// front of it, dismissed when the user clicks outside.
+    Popup,
+    /// A `wl_subsurface`: part of its parent's content, positioned relative to
+    /// the parent surface.
+    Subsurface,
+}
+
+/// Depth offsets along the parent plane's +Z, in metres. Children must be in
+/// front of their parent to win the depth test; popups stack above
+/// subsurfaces and above client-side decorations.
+const SUBSURFACE_DEPTH_M: f32 = 0.002;
+const POPUP_DEPTH_M: f32 = 0.004;
+
+fn depth_for(role: SurfaceRole) -> f32 {
+    match role {
+        SurfaceRole::Subsurface => SUBSURFACE_DEPTH_M,
+        SurfaceRole::Popup => POPUP_DEPTH_M,
+        SurfaceRole::Toplevel => 0.0,
+    }
+}
+
+/// One client surface mapped into the scene. Toplevels own a window node;
+/// popups and subsurfaces are scene children of their parent's node. `node`
+/// is `None` while a child commits before its parent has a scene node.
 struct WindowSurface {
-    node: NodeId,
-    toplevel: ToplevelSurface,
+    node: Option<NodeId>,
+    wl: WlSurface,
+    role: SurfaceRole,
+    /// Parent surface for popups and subsurfaces.
+    parent: Option<WlSurface>,
+    /// Top-left corner in the parent's buffer pixels.
+    offset: (i32, i32),
+    /// Buffer size in pixels.
+    size: (u32, u32),
+    texture: Option<Arc<Vec<u8>>>,
     buffer: Option<wl_buffer::WlBuffer>,
+    popup: Option<PopupSurface>,
 }
 
 struct WlState {
@@ -267,8 +306,14 @@ struct WlState {
     pointer: PointerHandle<Self>,
     touch: TouchHandle<Self>,
     keyboard: Option<KeyboardHandle<Self>>,
-    /// Keyed by wl_surface ObjectId.
+    /// Mapped surfaces keyed by wl_surface ObjectId.
     surfaces: HashMap<ObjectId, WindowSurface>,
+    /// Popup role data keyed by wl_surface, including popups not yet mapped.
+    popups: HashMap<ObjectId, (PopupSurface, WlSurface)>,
+    /// Subsurface parent by wl_surface, used before the first commit maps it.
+    subsurfaces: HashMap<ObjectId, WlSurface>,
+    /// The popup that currently holds an explicit grab, if any.
+    popup_grab: Option<ObjectId>,
     focused: Option<WlSurface>,
     pointer_location: Point<f64, Logical>,
     serial: u32,
@@ -322,6 +367,9 @@ impl WlState {
             touch,
             keyboard,
             surfaces: HashMap::new(),
+            popups: HashMap::new(),
+            subsurfaces: HashMap::new(),
+            popup_grab: None,
             focused: None,
             pointer_location: Point::from((0.0, 0.0)),
             serial: 1,
@@ -345,8 +393,261 @@ impl WlState {
     fn surface_for_node(&self, node: NodeId) -> Option<WlSurface> {
         self.surfaces
             .values()
-            .find(|w| w.node == node)
-            .map(|w| w.toplevel.wl_surface().clone())
+            .find(|w| w.node == Some(node))
+            .map(|w| w.wl.clone())
+    }
+
+    /// Role of a surface that has (or is about to have) a scene mapping.
+    fn surface_role(&self, surface: &WlSurface) -> Option<SurfaceRole> {
+        let key = surface.id();
+        if self.toplevel_for(surface).is_some() {
+            Some(SurfaceRole::Toplevel)
+        } else if self.popups.contains_key(&key) {
+            Some(SurfaceRole::Popup)
+        } else if self.subsurfaces.contains_key(&key) {
+            Some(SurfaceRole::Subsurface)
+        } else {
+            None
+        }
+    }
+
+    fn surface_parent(&self, surface: &WlSurface) -> Option<WlSurface> {
+        let key = surface.id();
+        self.popups
+            .get(&key)
+            .map(|(_, parent)| parent.clone())
+            .or_else(|| self.subsurfaces.get(&key).cloned())
+    }
+
+    fn has_popups(&self) -> bool {
+        self.surfaces
+            .values()
+            .any(|w| w.role == SurfaceRole::Popup && w.node.is_some())
+    }
+
+    /// True when `node` is the popup identified by `popup` or one of its
+    /// descendant surfaces.
+    fn popup_contains_node(&self, popup: ObjectId, node: NodeId) -> bool {
+        let Some(target) = self.surfaces.values().find(|w| w.node == Some(node)) else {
+            return false;
+        };
+        let mut current = Some(target.wl.id());
+        while let Some(id) = current {
+            if id == popup {
+                return true;
+            }
+            current = self.parent_of_id(id);
+        }
+        false
+    }
+
+    fn parent_of_id(&self, id: ObjectId) -> Option<ObjectId> {
+        if let Some(window) = self.surfaces.get(&id) {
+            return window.parent.as_ref().map(|p| p.id());
+        }
+        self.popups
+            .get(&id)
+            .map(|(_, parent)| parent.id())
+            .or_else(|| self.subsurfaces.get(&id).map(|parent| parent.id()))
+    }
+
+    /// Walks the parent chain up to the owning xdg_toplevel surface.
+    fn root_toplevel(&self, id: ObjectId) -> Option<ObjectId> {
+        let mut current = Some(id);
+        while let Some(id) = current {
+            if self
+                .surfaces
+                .get(&id)
+                .is_some_and(|w| w.role == SurfaceRole::Toplevel)
+            {
+                return Some(id);
+            }
+            current = self.parent_of_id(id);
+        }
+        None
+    }
+
+    /// Dismisses every mapped popup: sends `popup_done` (as dnd/menu dismissal
+    /// requires) and removes the scene nodes. Idempotent.
+    fn dismiss_popups(&mut self) {
+        let victims: Vec<ObjectId> = self
+            .surfaces
+            .iter()
+            .filter(|(_, w)| w.role == SurfaceRole::Popup)
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in victims {
+            let Some(entry) = self.surfaces.remove(&id) else {
+                continue;
+            };
+            if let Some(node) = entry.node {
+                if let Some(popup) = &entry.popup {
+                    popup.send_popup_done();
+                }
+                if let Ok(mut rt) = self.runtime.lock() {
+                    rt.remove_window_2d(node);
+                }
+            }
+            if let Some(buffer) = entry.buffer {
+                buffer.release();
+            }
+            self.popups.remove(&id);
+            if let Some(focused) = &self.focused {
+                if focused.id() == id {
+                    self.set_focus(None);
+                }
+            }
+        }
+        self.popup_grab = None;
+    }
+
+    /// Keeps popups only while the pointer target is inside one of them.
+    fn on_pointer_target(&mut self, target: NodeId) {
+        if !self.has_popups() {
+            return;
+        }
+        let inside = self.surfaces.values().any(|w| {
+            w.role == SurfaceRole::Popup
+                && (w.node == Some(target) || self.popup_contains_node(w.wl.id(), target))
+        });
+        if !inside {
+            self.dismiss_popups();
+        }
+    }
+
+    /// Removes a surface (and its scene subtree) from the scene. Any popup or
+    /// subsurface whose parent is this surface is removed with it.
+    fn unmap_surface(
+        &mut self,
+        key: &ObjectId,
+        existing: Option<WindowSurface>,
+        surface: &WlSurface,
+    ) {
+        // Clean role state even when the surface never got a scene node (for
+        // example a popup dismissed between configure and its first commit).
+        self.popups.remove(key);
+        self.subsurfaces.remove(key);
+        if self.focused.as_ref() == Some(surface) {
+            self.set_focus(None);
+        }
+        if self.popup_grab.as_ref() == Some(key) {
+            self.popup_grab = None;
+        }
+        let Some(entry) = existing else {
+            return;
+        };
+        if let Some(old) = entry.buffer {
+            old.release();
+        }
+        if let Some(node) = entry.node {
+            if let Ok(mut rt) = self.runtime.lock() {
+                rt.remove_window_2d(node);
+            }
+        }
+        let children: Vec<ObjectId> = self
+            .surfaces
+            .iter()
+            .filter(|(_, w)| w.parent.as_ref().is_some_and(|p| p.id() == *key))
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in children {
+            if let Some(child) = self.surfaces.remove(&id) {
+                if let Some(buffer) = child.buffer {
+                    buffer.release();
+                }
+                if let Some(node) = child.node {
+                    if let Ok(mut rt) = self.runtime.lock() {
+                        rt.remove_window_2d(node);
+                    }
+                }
+                if let Some(focused) = &self.focused {
+                    if focused.id() == id {
+                        self.set_focus(None);
+                    }
+                }
+            }
+            self.popups.remove(&id);
+            self.subsurfaces.remove(&id);
+        }
+    }
+
+    /// Creates or updates the scene node for a popup/subsurface from its
+    /// current protocol state and buffer. Called on its own commit and whenever
+    /// its parent moves or resizes.
+    fn sync_child(&mut self, key: ObjectId) {
+        let Some(entry) = self.surfaces.get(&key) else {
+            return;
+        };
+        if entry.role == SurfaceRole::Toplevel {
+            return;
+        }
+        let role = entry.role;
+        let surface = entry.wl.clone();
+        let parent = entry.parent.clone();
+        let popup = entry.popup.clone();
+        let size = entry.size;
+        let texture = entry.texture.clone();
+        let existing_node = entry.node;
+        let (Some(parent), Some(texture)) = (parent, texture) else {
+            return;
+        };
+        if size.0 == 0 || size.1 == 0 {
+            return;
+        }
+        let offset = match role {
+            SurfaceRole::Popup => match popup.as_ref().and_then(popup_offset) {
+                Some(offset) => offset,
+                None => entry.offset,
+            },
+            SurfaceRole::Subsurface => subsurface_offset(&surface),
+            SurfaceRole::Toplevel => return,
+        };
+        let depth = depth_for(role);
+        let parent_node = self.surfaces.get(&parent.id()).and_then(|w| w.node);
+        let Some(parent_node) = parent_node else {
+            if let Some(entry) = self.surfaces.get_mut(&key) {
+                entry.offset = offset;
+            }
+            return;
+        };
+        let label = match role {
+            SurfaceRole::Popup => format!("popup {}x{}", size.0, size.1),
+            SurfaceRole::Subsurface => format!("subsurface {}x{}", size.0, size.1),
+            SurfaceRole::Toplevel => String::new(),
+        };
+        let Ok(mut rt) = self.runtime.lock() else {
+            return;
+        };
+        let node = match existing_node {
+            Some(node) => node,
+            None => match rt.add_child_surface(parent_node, offset, size, depth, label) {
+                Some(node) => node,
+                None => return,
+            },
+        };
+        rt.set_surface_texture(node, size.0, size.1, texture);
+        // `set_surface_texture` normalises size from aspect; re-place so the
+        // child stays exactly at its protocol offset.
+        rt.place_child_surface(node, parent_node, offset, size, depth);
+        drop(rt);
+        if let Some(entry) = self.surfaces.get_mut(&key) {
+            entry.node = Some(node);
+            entry.offset = offset;
+        }
+    }
+
+    /// Re-syncs every child surface attached to `parent` (after a resize or
+    /// move). Subsurfaces and popups follow their parent in the scene graph.
+    fn refresh_children(&mut self, parent: &WlSurface) {
+        let ids: Vec<ObjectId> = self
+            .surfaces
+            .iter()
+            .filter(|(_, w)| w.parent.as_ref().is_some_and(|p| p.id() == parent.id()))
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in ids {
+            self.sync_child(id);
+        }
     }
 
     fn clear_input_focus(&mut self) {
@@ -397,7 +698,7 @@ impl WlState {
     }
 
     fn handle_commit(&mut self, surface: &WlSurface) {
-        let Some(toplevel) = self.toplevel_for(surface) else {
+        let Some(role) = self.surface_role(surface) else {
             return;
         };
         // Take the newly attached buffer (if any), preserving the last one for
@@ -419,17 +720,7 @@ impl WlState {
         let key = surface.id();
         let existing = self.surfaces.remove(&key);
         if removed {
-            if let Some(existing) = existing {
-                if let Some(old) = existing.buffer {
-                    old.release();
-                }
-                if let Ok(mut rt) = self.runtime.lock() {
-                    rt.remove_window_2d(existing.node);
-                }
-            }
-            if self.focused.as_ref() == Some(surface) {
-                self.set_focus(None);
-            }
+            self.unmap_surface(&key, existing, surface);
             return;
         }
         let buffer = match new_buffer.clone() {
@@ -458,14 +749,34 @@ impl WlState {
             }
             return;
         };
+        match role {
+            SurfaceRole::Toplevel => self.map_toplevel(key, surface, existing, buffer, pixels),
+            SurfaceRole::Popup | SurfaceRole::Subsurface => {
+                self.map_child(key, surface, role, existing, buffer, pixels)
+            }
+        }
+    }
+
+    fn map_toplevel(
+        &mut self,
+        key: ObjectId,
+        surface: &WlSurface,
+        existing: Option<WindowSurface>,
+        buffer: wl_buffer::WlBuffer,
+        pixels: Pixels,
+    ) {
+        let Some(toplevel) = self.toplevel_for(surface) else {
+            return;
+        };
         let app_id = toplevel_metadata(&toplevel).0;
         let title = toplevel_metadata(&toplevel).1;
+        let (width, height) = (pixels.width, pixels.height);
+        let texture = Arc::new(pixels.rgba);
         let mut rt = match self.runtime.lock() {
             Ok(rt) => rt,
             Err(_) => return,
         };
-        let node = existing.as_ref().map(|w| w.node);
-        let node = match node {
+        let node = match existing.as_ref().and_then(|w| w.node) {
             Some(node) => {
                 if let Some(meta) = rt.windows.get_mut(&node) {
                     if meta.title != title {
@@ -486,21 +797,25 @@ impl WlState {
             None => rt.add_window_2d(
                 app_id.clone(),
                 title.clone(),
-                glam::Vec2::new(pixels.width as f32, pixels.height as f32),
+                glam::Vec2::new(width as f32, height as f32),
             ),
         };
-        rt.set_surface_texture(node, pixels.width, pixels.height, Arc::new(pixels.rgba));
+        rt.set_surface_texture(node, width, height, texture.clone());
         drop(rt);
-        let focused_node = {
-            let rt = self.runtime.lock().ok();
-            rt.and_then(|rt| rt.focus)
-        };
+        let focused_node = self.runtime.lock().ok().and_then(|rt| rt.focus);
         let window = WindowSurface {
-            node,
-            toplevel,
+            node: Some(node),
+            wl: surface.clone(),
+            role: SurfaceRole::Toplevel,
+            parent: None,
+            offset: (0, 0),
+            size: (width, height),
+            texture: Some(texture),
             buffer: Some(buffer),
+            popup: None,
         };
         self.surfaces.insert(key, window);
+        self.refresh_children(surface);
         if self.focused.is_none() {
             self.set_focus(Some(surface.clone()));
         }
@@ -513,13 +828,50 @@ impl WlState {
         }
     }
 
+    fn map_child(
+        &mut self,
+        key: ObjectId,
+        surface: &WlSurface,
+        role: SurfaceRole,
+        existing: Option<WindowSurface>,
+        buffer: wl_buffer::WlBuffer,
+        pixels: Pixels,
+    ) {
+        let popup = self.popups.get(&key).map(|(popup, _)| popup.clone());
+        let parent = self
+            .surface_parent(surface)
+            .or_else(|| existing.as_ref().and_then(|w| w.parent.clone()));
+        let Some(parent) = parent else {
+            tracing::warn!(
+                surface = ?surface.id(),
+                "popup/subsurface commit without a parent; ignoring"
+            );
+            return;
+        };
+        // Keep the existing scene node: a child commits every frame (video,
+        // menu repaint), and recreating the plane would leak the old node.
+        let node = existing.as_ref().and_then(|w| w.node);
+        let window = WindowSurface {
+            node,
+            wl: surface.clone(),
+            role,
+            parent: Some(parent.clone()),
+            offset: existing.as_ref().map(|w| w.offset).unwrap_or((0, 0)),
+            size: (pixels.width, pixels.height),
+            texture: Some(Arc::new(pixels.rgba)),
+            buffer: Some(buffer),
+            popup,
+        };
+        self.surfaces.insert(key.clone(), window);
+        self.sync_child(key);
+        // A child mapped before its parent got a texture waits for the next
+        // parent commit; retry all siblings now that this frame is ready.
+        self.refresh_children(&parent);
+    }
+
     fn send_frame_callbacks(&mut self) {
         let time = 0u32;
-        let surfaces: Vec<WlSurface> = self
-            .surfaces
-            .values()
-            .map(|w| w.toplevel.wl_surface().clone())
-            .collect();
+        let surfaces: Vec<WlSurface> = self.surfaces.values().map(|w| w.wl.clone()).collect();
         for surface in surfaces {
             send_frames(&surface, time);
         }
@@ -528,6 +880,10 @@ impl WlState {
     fn apply_command(&mut self, command: HostCommand) {
         match command {
             HostCommand::FocusNode(node) => {
+                // Moving to a target outside the open popup dismisses it, as
+                // an xdg_popup grab requires. Clicking the popup itself keeps
+                // it (and the popup's children) alive.
+                self.on_pointer_target(node);
                 if let Some(surface) = self.surface_for_node(node) {
                     // Force a fresh focus cycle: clients may have bound their
                     // keyboard/pointer after the initial map, in which case a
@@ -537,6 +893,11 @@ impl WlState {
                 }
             }
             HostCommand::Key { keycode, pressed } => {
+                // Escape dismisses an open popup before the client sees it.
+                if pressed && keycode == 1 && self.has_popups() {
+                    self.dismiss_popups();
+                    return;
+                }
                 let keyboard = self.keyboard.clone();
                 if let (Some(keyboard), Some(_surface)) = (keyboard, &self.focused) {
                     let serial = self.next_serial();
@@ -658,6 +1019,16 @@ impl CompositorHandler for WlState {
     fn commit(&mut self, surface: &WlSurface) {
         self.handle_commit(surface);
     }
+
+    fn new_subsurface(&mut self, surface: &WlSurface, parent: &WlSurface) {
+        self.subsurfaces.insert(surface.id(), parent.clone());
+    }
+
+    fn destroyed(&mut self, surface: &WlSurface) {
+        let key = surface.id();
+        let existing = self.surfaces.remove(&key);
+        self.unmap_surface(&key, existing, surface);
+    }
 }
 
 impl XdgShellHandler for WlState {
@@ -672,16 +1043,52 @@ impl XdgShellHandler for WlState {
         surface.send_configure();
     }
 
-    fn new_popup(&mut self, _surface: PopupSurface, _positioner: PositionerState) {}
+    fn new_popup(&mut self, surface: PopupSurface, _positioner: PositionerState) {
+        let parent = surface
+            .get_parent_surface()
+            .unwrap_or_else(|| surface.wl_surface().clone());
+        self.popups
+            .insert(surface.wl_surface().id(), (surface.clone(), parent));
+        // Smithay already stored the positioner geometry as the pending popup
+        // state; a configure is what unblocks the client's buffer commit.
+        if let Err(error) = surface.send_configure() {
+            tracing::warn!(?error, "failed to configure xdg_popup");
+        }
+    }
 
-    fn grab(&mut self, _surface: PopupSurface, _seat: wl_seat::WlSeat, _serial: Serial) {}
+    fn grab(&mut self, surface: PopupSurface, _seat: wl_seat::WlSeat, _serial: Serial) {
+        let key = surface.wl_surface().id();
+        self.popup_grab = Some(key.clone());
+        if self.surfaces.get(&key).is_some_and(|w| w.node.is_some()) {
+            let serial = self.next_serial();
+            if let Some(keyboard) = self.keyboard.clone() {
+                keyboard.set_focus(self, Some(surface.wl_surface().clone()), serial);
+            }
+            self.focused = Some(surface.wl_surface().clone());
+        }
+    }
 
     fn reposition_request(
         &mut self,
-        _surface: PopupSurface,
-        _positioner: PositionerState,
-        _token: u32,
+        surface: PopupSurface,
+        positioner: PositionerState,
+        token: u32,
     ) {
+        let geometry = positioner.get_geometry();
+        surface.with_pending_state(|state| {
+            state.geometry = geometry;
+            state.positioner = positioner;
+        });
+        surface.send_repositioned(token);
+        // The client applies the new geometry on its next commit; the scene
+        // node is moved by the commit handler.
+    }
+
+    fn popup_destroyed(&mut self, surface: PopupSurface) {
+        let wl = surface.wl_surface().clone();
+        let key = wl.id();
+        let existing = self.surfaces.remove(&key);
+        self.unmap_surface(&key, existing, &wl);
     }
 
     fn title_changed(&mut self, surface: ToplevelSurface) {
@@ -695,17 +1102,34 @@ impl XdgShellHandler for WlState {
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
         let wl = surface.wl_surface().clone();
         let key = wl.id();
-        if let Some(w) = self.surfaces.remove(&key) {
-            if let Some(buffer) = w.buffer {
-                buffer.release();
+        // Popups (and their children) belong to the toplevel and cannot
+        // outlive it; remove them without waiting for the client's destroys.
+        let popups: Vec<ObjectId> = self
+            .popups
+            .keys()
+            .filter(|id| self.root_toplevel((*id).clone()) == Some(key.clone()))
+            .cloned()
+            .collect();
+        for id in popups {
+            if let Some(entry) = self.surfaces.remove(&id) {
+                if entry.node.is_some() {
+                    if let Some(popup) = &entry.popup {
+                        popup.send_popup_done();
+                    }
+                }
+                if let Some(node) = entry.node {
+                    if let Ok(mut rt) = self.runtime.lock() {
+                        rt.remove_window_2d(node);
+                    }
+                }
+                if let Some(buffer) = entry.buffer {
+                    buffer.release();
+                }
             }
-            if let Ok(mut rt) = self.runtime.lock() {
-                rt.remove_window_2d(w.node);
-            }
+            self.popups.remove(&id);
         }
-        if self.focused.as_ref() == Some(&wl) {
-            self.set_focus(None);
-        }
+        let existing = self.surfaces.remove(&key);
+        self.unmap_surface(&key, existing, &wl);
     }
 }
 
@@ -720,12 +1144,15 @@ impl WlState {
         let Some(window) = self.surfaces.get(&key) else {
             return;
         };
+        let Some(node) = window.node else {
+            return;
+        };
         if let Ok(mut rt) = self.runtime.lock() {
-            if let Some(meta) = rt.windows.get_mut(&window.node) {
+            if let Some(meta) = rt.windows.get_mut(&node) {
                 meta.app_id = app_id.clone();
                 meta.title = title.clone();
             }
-            if let Some(n) = rt.scene.get_mut(window.node) {
+            if let Some(n) = rt.scene.get_mut(node) {
                 if let tridim_core::scene::NodeKind::Surface2d(s) = &mut n.kind {
                     s.app_id = app_id;
                     s.title = title;
@@ -786,6 +1213,27 @@ fn toplevel_metadata(toplevel: &ToplevelSurface) -> (String, String) {
         let app_id = guard.app_id.clone().unwrap_or_else(|| "wayland".into());
         let title = guard.title.clone().unwrap_or_else(|| app_id.clone());
         (app_id, title)
+    })
+}
+
+/// Popup position relative to its parent surface, in parent pixels.
+fn popup_offset(popup: &PopupSurface) -> Option<(i32, i32)> {
+    with_states(popup.wl_surface(), |states| {
+        let data = states.data_map.get::<XdgPopupSurfaceData>()?;
+        let geometry = data.lock().ok()?.current.geometry;
+        Some((geometry.loc.x, geometry.loc.y))
+    })
+}
+
+/// Subsurface position relative to its parent surface, in parent pixels.
+fn subsurface_offset(surface: &WlSurface) -> (i32, i32) {
+    with_states(surface, |states| {
+        let location = states
+            .cached_state
+            .get::<SubsurfaceCachedState>()
+            .current()
+            .location;
+        (location.x, location.y)
     })
 }
 
