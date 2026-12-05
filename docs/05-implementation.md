@@ -242,10 +242,12 @@ build script locates `libxkbcommon.so.0` when the development symlink is absent.
 Wayland host, renders the runtime at 1280×720, scales to the window, and maps
 pointer/touch/keyboard events either to a 2D client (via surface-local
 coordinates) or to the WM (via runtime picking). It is intentionally marked
-experimental: the GUI loop could not be run in the display-less evaluation
-environment, so IME/configure-resize behaviour and the full app matrix still
-need the VM (TD-025). Popup and subsurface compositing are covered headlessly
-by `crates/tridim-wayland/tests/popup_subsurface.rs`.
+VM-validated as of 2026-12-05: it ran under Xvfb in a Fedora 45 VM, hosted a
+real weston-terminal client, routed pointer and keyboard input, survived a
+resize and exited cleanly on `WM_DELETE_WINDOW`. Touch, IME and the full
+real-app matrix still need the VM checklist (TD-025/TD-019); foot currently
+needs clipboard support (TD-004). Popup and subsurface compositing are covered
+headlessly by `crates/tridim-wayland/tests/popup_subsurface.rs`.
 
 ## 10. Performance budgets and observability
 

@@ -32,6 +32,23 @@
 - Packages now include `tridim-nested`, xkbcommon dependency, and a build shim
   for systems with only `libxkbcommon.so.0`.
 
+### Fixed
+
+- `tridim-wayland`: keyboard input was fed to Smithay as evdev codes instead of
+  XKB codes, shifting every key by 8 (typing `abc` decoded as `u'l`, Shift did
+  not produce uppercase). Fixed in the host; the real-client test now asserts
+  the evdev code carried by `wl_keyboard.key`. Found by VM validation.
+- `tridim-nested`/`tridim-compositor`: a fresh session started with the only
+  window almost entirely above the viewport (arc/ring layouts sit at 1.55 m,
+  the default camera targets the origin). `Runtime::frame_windows_now()` snaps
+  the camera to the first window; the nested presenter calls it once. Found and
+  verified in the VM (weston-terminal is now framed and readable at startup).
+- Nested presenter VM validation (2026-12-05, Fedora 45 + Xvfb): rendering,
+  pointer focus, keyboard (letters/Shift/Enter), resize and clean
+  `WM_DELETE_WINDOW` exit pass; `foot` still exits until clipboard (TD-004)
+  exists; touch remains untested. Recorded in `docs/08-qa.md` §6.1 with
+  `contrib/nested-vm-preview.png`.
+
 ### Documentation and handover
 
 - New `docs/HANDOVER.md`: environment facts, build/verify commands, Git

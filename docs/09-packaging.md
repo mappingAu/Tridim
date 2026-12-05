@@ -51,6 +51,7 @@ source. The local `.pkg.tar.zst` is built manually, not by `makepkg`.
 /usr/share/doc/tridim/LICENSE-APACHE
 /usr/share/doc/tridim/preview.png
 /usr/share/doc/tridim/wayland-preview.png
+/usr/share/doc/tridim/nested-vm-preview.png
 /usr/share/doc/tridim/docs/*.md
 /usr/share/man/man1/tridim.1.gz
 /usr/share/man/man1/tridim-nested.1.gz

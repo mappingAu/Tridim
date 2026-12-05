@@ -19,7 +19,7 @@ frontends:
 | `crates/tridim-api` | 3D layer protocol v1 (framed JSON + SCM_RIGHTS), Rust client | complete + e2e |
 | `crates/tridim-compositor` | headless runtime, focus/layer lifecycle, IPC broker, deterministic CPU renderer | complete + tested |
 | `crates/tridim-wayland` | real xdg-shell/`wl_shm` host (Smithay, pure-Rust Wayland backend), SHM→scene texture upload, xdg_popup/wl_subsurface compositing, popup grab dismissal, seat input, one static `wl_output` | M1 bootstrap + real-client tests |
-| `crates/tridim-nested` | `tridim-nested` winit/softbuffer presenter that runs Tridim inside an existing desktop window | compile-checked only → **TD-025** |
+| `crates/tridim-nested` | `tridim-nested` winit/softbuffer presenter that runs Tridim inside an existing desktop window | VM-validated under Xvfb (render/input/resize/exit); touch/app matrix pending → **TD-025** |
 | `crates/tridim-de` | 3D shell models: arc panel, notification stack, spatial launcher, hit testing | models + tests |
 | `crates/tridim-cli` | the `tridim` binary | complete for headless use |
 
@@ -45,6 +45,7 @@ manual run.
 | Native libraries | `libxkbcommon.so.0`, `libEGL`, Mesa Vulkan ICDs, `rpmbuild`, `ar`, `zstd`, `tar`, `python3`, `qemu-kvm`/`virsh` available |
 | Missing | Rust was not system-installed; no Wayland/Vulkan/libdrm `-devel` headers; **no display server** (no Wayland compositor, no Xvfb) |
 | Forbidden | Running Tridim on the physical machine under test — use a VM or container |
+| VM available (2026-12-05) | VirtualBox 7.2.22 VM `Fedora Minimal with GuestAddon` (Fedora 45, 4 vCPU, 3 GiB, VMSVGA, Guest Additions 7.2.22). SSH: `127.0.0.1:2222` (NAT forward) as `fedora` with `~/.ssh/tridim_vm_key`; Xvfb + weston-terminal were used for TD-025. The VM has an empty password for `fedora` on the console. |
 
 Rust lives in `.toolchain/` because the home directory was read-only. Any of
 these commands reproduce the verification:
@@ -53,7 +54,7 @@ these commands reproduce the verification:
 export CARGO_HOME=$PWD/.toolchain/cargo RUSTUP_HOME=$PWD/.toolchain/rustup
 export PATH=$CARGO_HOME/bin:$PATH
 
-cargo test --workspace                     # 89 tests, all passing at handover
+cargo test --workspace                     # 90 tests, all passing at handover
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 scripts/perf-gate.sh                       # CPU renderer gate, p99 < 50 ms
@@ -128,7 +129,15 @@ meet them unaware.
     maps it on the parent's next commit (`refresh_children`). If you add a new
     child role, keep that path: creating the scene node eagerly panics with a
     missing parent.
-12. **Popups are dismissed on focus changes, not only explicit grabs.** The
+12. **Keyboard codes are evdev, not XKB, at the backend boundary.** Pass
+    `evdev + 8` to Smithay's `KeyboardHandle::input`; feeding evdev directly
+    shifts every key by one row (a→u) and breaks Shift. `wl_keyboard.key`
+    carries the evdev code, so the real-client test expects 30 for KEY_A.
+13. **A fresh session needs `frame_windows_now()`.** Arc/ring layouts put
+    windows at eye height (1.55 m) while the default camera targets the origin;
+    without the initial snap, the first window is above the viewport. The
+    nested presenter calls it once; a future DRM frontend must do the same.
+14. **Popups are dismissed on focus changes, not only explicit grabs.** The
     nested presenter sends `FocusNode` when the picked node changes; the host
     sends `popup_done` and removes the plane for every popup not containing the
     new target. Escape and background clicks/touches (no picked node) use
@@ -161,9 +170,10 @@ describe future behaviour, but must mark it — use the matrix statuses
 
 Ordered by what unblocks the most (see [milestones](07-milestones.md)):
 
-1. **TD-025** — run `tridim-nested` inside a VM with a virtual display; it is
-   the fastest path to a usable interactive demo and will surface CSD/IME
-   issues early.
+1. **TD-025 (remaining)** — the nested presenter now runs in the Fedora 45 VM
+   under Xvfb: render, pointer/keyboard, resize and clean exit pass. Remaining:
+   touch input, nested popup/menu UI, and the foot/Firefox app matrix; foot is
+   currently blocked by TD-004 (clipboard).
 2. **TD-001 / TD-002** — DRM/KMS + Vulkan + DMA-BUF; the Smithay host and the
    runtime boundary are already in place.
 3. **TD-026 (decorations)** — popups and subsurfaces are composited and tested
@@ -285,7 +295,7 @@ The machine taking over had no package-manager network access. The backup
 therefore carries a toolchain kit that was verified end-to-end: the bundle was
 extracted into an empty directory and `cargo build --release --locked --offline`
 plus `cargo test --offline --workspace` produced the `tridim` binary and all
-**87 tests passing** from the kit alone.
+**87 tests passing** (the suite size at that revision) from the kit alone.
 
 ```sh
 # 1. a Rust toolchain (1.85+). Either install rustup normally, or copy the

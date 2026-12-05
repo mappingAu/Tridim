@@ -176,7 +176,7 @@ docs, no implementation yet; **—** not applicable. Every ◐/○ has an issue 
 | Touch passthrough to 2D apps | ◐ | real `wl_touch` forwarding verified with a real client; no app input-region negotiation | TD-001/M2 |
 | Billboarding and tilted-plane precision | ✅ | camera-facing/cylindrical billboards, ray-plane UV mapping, tests | on-device calibration test in M2 |
 | 3D layer API (submit/pick/input/lifecycle) | ✅ (headless) | typed protocol, capabilities, quotas, fd framing, server/client, e2e tap/focus/gesture observer | GPU content import and WM-level gesture forwarding in M2 |
-| Nested presenter (winit + softbuffer) | ✅ design | ◐ compile-checked; GUI loop and input bridge implemented, not run in this display-less environment | TD-025: VM validation, IME/popup/CSD polish |
+| Nested presenter (winit + softbuffer) | ✅ design | ◐ VM-validated under Xvfb in Fedora 45: hosts weston-terminal, renders it, routes pointer/keyboard, resizes and exits cleanly; touch and the real-app matrix are pending | TD-025/TD-019; foot needs TD-004 |
 | 3D clients own render pipeline (DMA-BUF) | ◐ | descriptor/fd transport and `submit_frame` with reference counting; no EGL/Vulkan import | TD-002, M1/M2 |
 | Model import (glTF/GLB/OBJ) | ○ | protocol types/security allow-list; no importer | TD-015, M2 |
 | Client-rendered scene description | ✅ (CPU) | protocol model, software renderer of boxes/planes, update path | GPU renderer + full glTF/PBR in M2 |
@@ -202,7 +202,7 @@ docs, no implementation yet; **—** not applicable. Every ◐/○ has an issue 
 | Performance budgets / CI gate | ◐ | bench command + p50/p99 gate script; numbers firmware-dependent; no GPU path yet | TD-018, continuous |
 | Observability (frame tracing, API trace, touch trace) | ○ | benchmark and debug e2e; no tracing spans/ring buffers | TD-017, M3 |
 | deb/rpm/Arch packages | ✅ | builder produces real artifacts; no signatures | TD-021 |
-| Automated tests | ✅ | 87 tests incl. proptest, snapshots, socket e2e, real xdg-shell client, pixel baseline, perf | expand app matrix and VM matrix |
+| Automated tests | ✅ | 90 tests incl. proptest, snapshots, socket e2e, real xdg-shell and popup/subsurface clients, pixel baseline, perf | expand app matrix and VM matrix |
 | Daily-driver completeness | ○ | requires M1+M2 and the TD-* gaps | M1/M2 exit criteria |
 
 ## Scope discipline

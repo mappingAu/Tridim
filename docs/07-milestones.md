@@ -25,14 +25,14 @@ Delivered:
 - Headless server with a hidden synthetic probe for e2e tests.
 - Real Wayland host (Smithay, pure-Rust backend) with xdg-shell, wl_shm,
   keyboard/pointer/touch, and a real-client integration test.
-- Experimental nested winit/softbuffer presenter (compile-checked; VM validation
-  TD-025).
+- Experimental nested winit/softbuffer presenter (VM-validated under Xvfb:
+  render, pointer/keyboard input, resize, clean exit; TD-025).
 - Software renderer with pixel baseline, DE models, CLI, performance gate.
 - deb/rpm/Arch package builder.
 
 Exit evidence (all currently green):
 
-- `cargo test --workspace`: 87 tests, including proptest and insta snapshots,
+- `cargo test --workspace`: 90 tests, including proptest and insta snapshots,
   socket e2e, a real xdg-shell client and pixel baseline.
 - `cargo clippy --workspace --all-targets -- -D warnings`.
 - `scripts/perf-gate.sh` (CPU renderer; threshold documented).
@@ -49,7 +49,8 @@ clients; 3D API content is rendered by the GPU.
 **Already bootstrapped in the workspace:** real xdg-shell/wl_shm clients,
 SHM-to-scene upload, seat input, xdg_popup and wl_subsurface compositing with
 popup dismissal (verified by real-client tests), one static wl_output, and a
-nested winit presenter for VM use. Still missing for M1 exit: DRM/KMS and GPU,
+nested winit presenter validated in a Fedora 45 VM under Xvfb (rendering,
+pointer/keyboard input, resize, clean exit). Still missing for M1 exit: DRM/KMS and GPU,
 dmabuf, real output management, configure/resize, server-side decoration
 negotiation, xdg-activation and the VM app matrix.
 
@@ -181,7 +182,7 @@ TDs closed: TD-011, TD-016, TD-017, TD-020, TD-021, TD-023, TD-024.
 | 022 alpha pick | M2 | no |
 | 023 live DE panel | M2 | no |
 | 024 script examples wiring | M3 | no |
-| 025 nested presenter VM validation | M1 | yes for nested UI |
+| 025 nested presenter VM validation | M1 | partial: render/input/resize/exit done; touch + app matrix remain |
 | 026 server-side decorations (popups/subsurfaces done) | M2 | no |
 
 ## Why this order
