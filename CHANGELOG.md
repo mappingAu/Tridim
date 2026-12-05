@@ -9,6 +9,13 @@
   RGBA textures are copied into the runtime; keyboard, pointer and touch are
   routed through a real seat. An integration test uses a real
   `wayland-client` xdg-shell/wl_shm client and asserts texture + input events.
+- `tridim-wayland`: clipboard and primary selection for 2D clients.
+  `wl_data_device_manager` v3 and `zwp_primary_selection_device_manager_v1`
+  are advertised, both focus states follow keyboard focus, and Smithay relays
+  selection bytes client-to-client. A two-client real-client test copies
+  `text/plain;charset=utf-8` end to end; foot 1.28 now starts and receives
+  input in the nested VM. Compositor-side storage, data-control/portal
+  fallback, MIME allow-listing and 3D API offer bridging remain TD-004 work.
 - `tridim-wayland`: xdg_popup and wl_subsurface compositing. Child surfaces
   become positioned scene children of their parent window plane (correct
   offsets, depth and scale), receive pointer/keyboard input through the same
@@ -67,7 +74,7 @@
 ### Known gaps
 
 DRM/KMS, output management, dmabuf/GPU, server-side decorations, popup positioner
-constraint adjustment, configure/resize, IME, clipboard/DnD/portal, session
+constraint adjustment, configure/resize, IME, clipboard hardening/DnD/portal, session
 restore, lock/power and AT-SPI remain open;
 see `KNOWN_LIMITATIONS.md`.
 

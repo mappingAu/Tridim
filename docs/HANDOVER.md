@@ -54,7 +54,7 @@ these commands reproduce the verification:
 export CARGO_HOME=$PWD/.toolchain/cargo RUSTUP_HOME=$PWD/.toolchain/rustup
 export PATH=$CARGO_HOME/bin:$PATH
 
-cargo test --workspace                     # 90 tests, all passing at handover
+cargo test --workspace                     # 91 tests, all passing at handover
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 scripts/perf-gate.sh                       # CPU renderer gate, p99 < 50 ms
@@ -137,7 +137,12 @@ meet them unaware.
     windows at eye height (1.55 m) while the default camera targets the origin;
     without the initial snap, the first window is above the viewport. The
     nested presenter calls it once; a future DRM frontend must do the same.
-14. **Popups are dismissed on focus changes, not only explicit grabs.** The
+14. **Data-device focus must follow keyboard focus.** `wl_data_device.set_selection`
+    is denied for clients without keyboard focus, and the focused client only
+    receives offers after `set_data_device_focus` (and `set_primary_focus`).
+    Both are called from `SeatHandler::focus_changed`; wiring only the global
+    gives clients that connect but never see/publish selections.
+15. **Popups are dismissed on focus changes, not only explicit grabs.** The
     nested presenter sends `FocusNode` when the picked node changes; the host
     sends `popup_done` and removes the plane for every popup not containing the
     new target. Escape and background clicks/touches (no picked node) use
@@ -170,18 +175,22 @@ describe future behaviour, but must mark it — use the matrix statuses
 
 Ordered by what unblocks the most (see [milestones](07-milestones.md)):
 
-1. **TD-025 (remaining)** — the nested presenter now runs in the Fedora 45 VM
-   under Xvfb: render, pointer/keyboard, resize and clean exit pass. Remaining:
-   touch input, nested popup/menu UI, and the foot/Firefox app matrix; foot is
-   currently blocked by TD-004 (clipboard).
-2. **TD-001 / TD-002** — DRM/KMS + Vulkan + DMA-BUF; the Smithay host and the
+1. **TD-025 (remaining)** — the nested presenter runs in the Fedora 45 VM under
+   Xvfb: render, pointer/keyboard, resize and clean exit pass; `weston-terminal`
+   and `foot` both work. Remaining: touch input, nested popup/menu UI, and the
+   Firefox/IDE app matrix.
+2. **TD-004 (hardening)** — clipboard and primary selection now relay between
+   2D Wayland clients and follow keyboard focus (two-client test). Remaining:
+   data-control + portal fallback for sandboxed apps, MIME allow-list, and
+   bridging the 3D API `clipboard` offers to a data source.
+3. **TD-001 / TD-002** — DRM/KMS + Vulkan + DMA-BUF; the Smithay host and the
    runtime boundary are already in place.
-3. **TD-026 (decorations)** — popups and subsurfaces are composited and tested
-   as of 2026-12-05; only server-side decoration negotiation/rendering is left.
+4. **TD-026 (decorations)** — popups and subsurfaces are composited and tested;
+   only server-side decoration negotiation/rendering is left.
    Without it, non-CSD clients run undecorated (no title bar), which limits the
    VM app matrix.
-4. Then IME (TD-003), clipboard/DnD (TD-004/005), shell (TD-012), session
-   restore (TD-008) and lock/power (TD-010).
+5. Then IME (TD-003), DnD (TD-005), shell (TD-012), session restore (TD-008)
+   and lock/power (TD-010).
 
 When starting a TD, open a branch, keep the TD row updated, and add its
 acceptance test to `docs/08-qa.md` in the same change.

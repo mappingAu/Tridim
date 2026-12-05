@@ -756,7 +756,7 @@ Rules:
 | DMA-BUF descriptor/fd transport & ownership | complete (import into GPU: TD-002) |
 | Gesture observer events | implemented for app-owned 3D touch streams (Tap/Pan/Pinch/Rotate); WM-level forwarding TD-014 |
 | IME/keyboard to 3D clients | types only (TD-003) |
-| DnD/clipboard | types + response messages (TD-004/005) |
+| DnD/clipboard | types + response messages (TD-005); 2D clipboard uses wl_data_device, API offer bridging pending (TD-004) |
 | Model import | allow-list validation only (TD-015) |
 | Quotas/security | core quota checks and caps; production policy prompts in M2 |
 | Multi-output camera | single viewport (TD-007) |

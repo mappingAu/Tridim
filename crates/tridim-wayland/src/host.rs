@@ -22,7 +22,7 @@ use smithay::output::{Mode, Output, PhysicalProperties, Scale, Subpixel};
 use smithay::reexports::wayland_server::{
     backend::{ClientData, ClientId, DisconnectReason, ObjectId},
     protocol::{wl_buffer, wl_shm, wl_surface::WlSurface},
-    Display, ListeningSocket, Resource,
+    Display, DisplayHandle, ListeningSocket, Resource,
 };
 use smithay::wayland::buffer::BufferHandler;
 use smithay::wayland::compositor::{
@@ -30,6 +30,14 @@ use smithay::wayland::compositor::{
     CompositorHandler, CompositorState, SubsurfaceCachedState, SurfaceAttributes, TraversalAction,
 };
 use smithay::wayland::output::OutputHandler;
+use smithay::wayland::selection::data_device::{
+    set_data_device_focus, ClientDndGrabHandler, DataDeviceHandler, DataDeviceState,
+    ServerDndGrabHandler,
+};
+use smithay::wayland::selection::primary_selection::{
+    set_primary_focus, PrimarySelectionHandler, PrimarySelectionState,
+};
+use smithay::wayland::selection::SelectionHandler;
 use smithay::wayland::shell::xdg::XdgToplevelSurfaceData;
 use smithay::wayland::shell::xdg::{
     PopupSurface, PositionerState, ToplevelSurface, XdgPopupSurfaceData, XdgShellHandler,
@@ -37,7 +45,8 @@ use smithay::wayland::shell::xdg::{
 };
 use smithay::wayland::shm::{with_buffer_contents, ShmHandler, ShmState};
 use smithay::{
-    delegate_compositor, delegate_output, delegate_seat, delegate_shm, delegate_xdg_shell,
+    delegate_compositor, delegate_data_device, delegate_output, delegate_primary_selection,
+    delegate_seat, delegate_shm, delegate_xdg_shell,
     input::{
         keyboard::{FilterResult, KeyboardHandle},
         pointer::{AxisFrame, ButtonEvent, MotionEvent as PointerMotionEvent, PointerHandle},
@@ -330,6 +339,9 @@ struct WlState {
     compositor_state: CompositorState,
     xdg_shell_state: XdgShellState,
     shm_state: ShmState,
+    data_device_state: DataDeviceState,
+    primary_selection_state: PrimarySelectionState,
+    dh: DisplayHandle,
     seat_state: SeatState<Self>,
     _seat: Seat<Self>,
     _output: Output,
@@ -359,6 +371,8 @@ impl WlState {
         let xdg_shell_state = XdgShellState::new::<Self>(dh);
         let shm_state =
             ShmState::new::<Self>(dh, vec![wl_shm::Format::Argb8888, wl_shm::Format::Xrgb8888]);
+        let data_device_state = DataDeviceState::new::<Self>(dh);
+        let primary_selection_state = PrimarySelectionState::new::<Self>(dh);
         let mut seat_state = SeatState::new();
         let mut seat = seat_state.new_wl_seat(dh, seat_name);
         let pointer = seat.add_pointer();
@@ -390,6 +404,9 @@ impl WlState {
             compositor_state,
             xdg_shell_state,
             shm_state,
+            data_device_state,
+            primary_selection_state,
+            dh: dh.clone(),
             seat_state,
             _seat: seat,
             _output: output,
@@ -1213,7 +1230,14 @@ impl SeatHandler for WlState {
         &mut self.seat_state
     }
 
-    fn focus_changed(&mut self, _seat: &Seat<Self>, _focused: Option<&WlSurface>) {}
+    fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&WlSurface>) {
+        // Selection offers follow keyboard focus: a client may only set the
+        // clipboard while focused, and the focused client is offered the
+        // current selection. Smithay relays the bytes between clients.
+        let client = focused.and_then(|surface| surface.client());
+        set_data_device_focus(&self.dh, seat, client.clone());
+        set_primary_focus(&self.dh, seat, client);
+    }
 
     fn cursor_image(
         &mut self,
@@ -1225,7 +1249,28 @@ impl SeatHandler for WlState {
 
 impl OutputHandler for WlState {}
 
+impl SelectionHandler for WlState {
+    type SelectionUserData = ();
+}
+
+impl ClientDndGrabHandler for WlState {}
+impl ServerDndGrabHandler for WlState {}
+
+impl DataDeviceHandler for WlState {
+    fn data_device_state(&self) -> &DataDeviceState {
+        &self.data_device_state
+    }
+}
+
+impl PrimarySelectionHandler for WlState {
+    fn primary_selection_state(&self) -> &PrimarySelectionState {
+        &self.primary_selection_state
+    }
+}
+
 delegate_compositor!(WlState);
+delegate_data_device!(WlState);
+delegate_primary_selection!(WlState);
 delegate_xdg_shell!(WlState);
 delegate_shm!(WlState);
 delegate_seat!(WlState);

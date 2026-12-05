@@ -150,7 +150,7 @@ docs, no implementation yet; **—** not applicable. Every ◐/○ has an issue 
 | Real 2D window hosting, mapping, resize | ◐ | Real xdg-shell/wl_shm clients map to scene planes with copied RGBA textures; popups and subsurfaces are composited as positioned children with input routing and popup dismissal; one static wl_output; keyboard/pointer/touch delivered; no DRM/KMS, multi-output, dmabuf, configure/resize policy or server-side decorations | TD-001/002, M1: output + dmabuf + configure; TD-026 for decorations |
 | Focus, activation, raise/stack | ◐ | Focus state, `z_priority`, focus-preserving tie-break, focus events; real clients receive keyboard/pointer focus; no xdg-activation/foreign-toplevel or per-output focus | TD-001, M1: activation tokens, focus-stealing prevention, per-output focus |
 | IME / text input in 3D | ○ | API `TextInputEvent` and caret anchor types; no text-input-v3/IME popup scene integration | TD-003, M2: text-input-v3 + input-method-v2, caret-plane billboard, candidate clamping |
-| Clipboard and primary selection | ○ | API `ClipboardOffer` types; no wl_data_device/data-control bridge | TD-004, M2: data-control protocol, portal fallback, MIME allow-list |
+| Clipboard and primary selection | ◐ | `wl_data_device_manager` v3 + primary-selection-v1, focus-following relay between 2D clients (two-client real test; foot works in the VM); no data-control/portal fallback, MIME allow-list or 3D API clipboard bridge | TD-004, M2: data-control, portal, allow-list, API bridge |
 | Drag and drop, incl. 3D drop targets | ○ | API DnD event/response types, ray-plane UV mapping design; no drag icon/offer state machine | TD-005, M2: DnD state machine, 3D hit testing, drag icon billboard |
 | Notifications | ◐ | DE notification models, billboard placement, level/actions; no `org.freedesktop.Notifications` daemon or portal integration | TD-006, M2: daemon + history + DND + input plumbing |
 | Multi-monitor, mirror/extend, mixed DPI | ○ | Camera/viewport/render layout math single-output-agnostic; no output manager, per-output camera/frame pacing | TD-007, M1: Smithay output map, per-output camera/viewport, fractional scale policy |
@@ -202,7 +202,7 @@ docs, no implementation yet; **—** not applicable. Every ◐/○ has an issue 
 | Performance budgets / CI gate | ◐ | bench command + p50/p99 gate script; numbers firmware-dependent; no GPU path yet | TD-018, continuous |
 | Observability (frame tracing, API trace, touch trace) | ○ | benchmark and debug e2e; no tracing spans/ring buffers | TD-017, M3 |
 | deb/rpm/Arch packages | ✅ | builder produces real artifacts; no signatures | TD-021 |
-| Automated tests | ✅ | 90 tests incl. proptest, snapshots, socket e2e, real xdg-shell and popup/subsurface clients, pixel baseline, perf | expand app matrix and VM matrix |
+| Automated tests | ✅ | 91 tests incl. proptest, snapshots, socket e2e, real xdg-shell, popup/subsurface and clipboard clients, pixel baseline, perf | expand app matrix and VM matrix |
 | Daily-driver completeness | ○ | requires M1+M2 and the TD-* gaps | M1/M2 exit criteria |
 
 ## Scope discipline

@@ -91,6 +91,7 @@ plane in the scene, and the typed commands reached its shell.
 | Headless IPC server, focus/touch event routing, session socket | implemented + e2e test |
 | Real xdg-shell/wl_shm client hosting, SHM texture upload, seat input | implemented + real Wayland-client test |
 | xdg_popup menus/tooltips and wl_subsurface compositing, popup dismissal | implemented + real-client popup/subsurface test |
+| Clipboard + primary selection relay, follows keyboard focus | implemented + two-client real-client test; foot validated in VM |
 | Experimental nested winit/softbuffer presenter | VM-validated under Xvfb: render, input, resize, clean exit; touch/app matrix pending TD-025 |
 | Deterministic software renderer, PNG regression | implemented + baseline |
 | DE panel/notification/launcher 3D models and hit tests | implemented + tests |
