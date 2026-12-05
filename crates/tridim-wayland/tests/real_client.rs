@@ -385,9 +385,10 @@ fn real_xdg_client_maps_buffer_and_receives_input() {
         Some(0x110),
         "pointer button not delivered"
     );
-    // Wayland key events use the evdev code; Smithay subtracts the XKB 8-key
-    // offset when forwarding keycode 30, so the client observes key 22.
-    assert_eq!(client.key, Some(22), "keyboard key not delivered");
+    // wl_keyboard.key carries the evdev code: forwarding evdev 30 (KEY_A)
+    // arrives as 30. Clients add 8 to get the XKB keycode (38) and decode 'a';
+    // an off-by-8 here made every key decode as the wrong character.
+    assert_eq!(client.key, Some(30), "keyboard key not delivered");
 
     drop(host);
 }

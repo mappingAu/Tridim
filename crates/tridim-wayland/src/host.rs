@@ -931,9 +931,14 @@ impl WlState {
                 let keyboard = self.keyboard.clone();
                 if let (Some(keyboard), Some(_surface)) = (keyboard, &self.focused) {
                     let serial = self.next_serial();
+                    // `KeyboardHandle::input` expects an XKB keycode, while
+                    // backends (evdev/libinput/winit) hand us evdev codes:
+                    // XKB numbering is evdev + 8. Feeding evdev directly made
+                    // every key arrive one row off (a -> u) and broke Shift.
+                    let xkb_keycode = keycode.saturating_add(8);
                     let r = keyboard.input::<(), _>(
                         self,
-                        keycode.into(),
+                        xkb_keycode.into(),
                         if pressed {
                             KeyState::Pressed
                         } else {
