@@ -15,9 +15,10 @@ protocol.
 > the 3D layer protocol and server, a deterministic software renderer, DE models,
 > real xdg-shell/SHM client hosting (including `xdg_popup` menus and
 > `wl_subsurface` content), an experimental nested presenter, and real
-> deb/rpm/Arch packaging. The DRM/KMS session, GPU/DMA-BUF import, server-side
-> decorations, IME, clipboard/portal and the GTK shell process remain
-> specified-but-unimplemented;
+> deb/rpm/Arch packaging. Clipboard and primary selection already relay between
+> 2D Wayland clients; the DRM/KMS session, GPU/DMA-BUF import, server-side
+> decorations, IME, portal/data-control fallback, DnD and the GTK shell process
+> remain specified-but-unimplemented;
 > see [`KNOWN_LIMITATIONS.md`](KNOWN_LIMITATIONS.md). Every gap has a milestone
 > and an implementation path; there are no silent placeholders.
 
