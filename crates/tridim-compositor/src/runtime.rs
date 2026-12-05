@@ -2061,6 +2061,28 @@ impl Runtime {
         }
     }
 
+    /// Snaps the camera so every window on the current workspace is framed,
+    /// without animation. Frontends call this when the first window appears:
+    /// the arc/ring layouts sit at eye height (1.55 m) while the default
+    /// camera targets the origin, which leaves a fresh session with the
+    /// windows half above the viewport.
+    pub fn frame_windows_now(&mut self) {
+        let cam = self.camera.camera.position();
+        let mut bounds: Option<Aabb> = None;
+        for (id, meta) in &self.windows {
+            if meta.workspace != self.workspace {
+                continue;
+            }
+            if let Some(aabb) = self.scene.world_aabb(*id, Some(cam)) {
+                bounds = Some(bounds.map(|b| b.union(aabb)).unwrap_or(aabb));
+            }
+        }
+        if let Some(bounds) = bounds {
+            let pose = self.camera.camera.framing_pose(bounds, self.viewport, 1.25);
+            self.camera.snap_pose(pose);
+        }
+    }
+
     pub fn overview(&mut self) {
         let cam = self.camera.camera.position();
         let mut bounds: Option<Aabb> = None;
@@ -2687,6 +2709,35 @@ mod tests {
             .camera
             .project(top, rt.viewport)
             .expect("window top projected")
+    }
+
+    #[test]
+    fn frame_windows_now_centres_a_fresh_layout() {
+        let mut rt = runtime();
+        let node = rt.add_window_2d("term", "Terminal", Vec2::new(1200.0, 800.0));
+        rt.set_surface_texture(node, 1200, 800, Arc::new(vec![0u8; 1200 * 800 * 4]));
+
+        // Arc-wall puts windows at eye height while the default camera targets
+        // the origin; without framing, the plane sits above the viewport.
+        let before = rt.camera.camera.target;
+        rt.frame_windows_now();
+        let after = rt.camera.camera.target;
+        assert!(
+            after.y > before.y + 0.5,
+            "camera target not raised: {before:?} -> {after:?}"
+        );
+
+        let cam = rt.camera.camera.position();
+        let centre = rt.scene.world_position(node, Some(cam)).unwrap();
+        let screen = rt
+            .camera
+            .camera
+            .project(centre, rt.viewport)
+            .expect("window centre projects");
+        assert!(
+            screen.x > 300.0 && screen.x < 980.0 && screen.y > 200.0 && screen.y < 520.0,
+            "window centre not framed: {screen:?}"
+        );
     }
 
     #[test]

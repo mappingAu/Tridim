@@ -86,6 +86,7 @@ fn main() -> Result<()> {
         modifiers: ModifiersState::empty(),
         next_frame: Instant::now() + Duration::from_millis(16),
         frame_failed: false,
+        framed_initial: false,
     };
     event_loop.run_app(&mut app)?;
     Ok(())
@@ -115,6 +116,9 @@ struct NestedApp {
     modifiers: ModifiersState,
     next_frame: Instant,
     frame_failed: bool,
+    /// The camera is snapped to frame the first window that appears, so the
+    /// layout is not left half above the viewport.
+    framed_initial: bool,
 }
 
 impl ApplicationHandler for NestedApp {
@@ -201,6 +205,14 @@ impl ApplicationHandler for NestedApp {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        if !self.framed_initial {
+            if let Ok(mut rt) = self.runtime.lock() {
+                if !rt.windows.is_empty() {
+                    rt.frame_windows_now();
+                    self.framed_initial = true;
+                }
+            }
+        }
         let now = Instant::now();
         if now >= self.next_frame {
             self.next_frame = now + Duration::from_millis(16);
