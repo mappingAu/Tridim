@@ -13,7 +13,8 @@
   become positioned scene children of their parent window plane (correct
   offsets, depth and scale), receive pointer/keyboard input through the same
   seat, and popups are dismissed with `popup_done` when the user clicks outside
-  or presses Escape. Subsurfaces follow parent reflows/resizes. Covered by a
+  (including empty space, via `WaylandHost::dismiss_popups`) or presses Escape.
+  Subsurfaces follow parent reflows/resizes. Covered by a
   real `wayland-client` popup/subsurface integration test that asserts scene
   geometry, rendered pixels and dismissal.
 - `tridim-compositor`: `Runtime::add_child_surface`/`place_child_surface` for

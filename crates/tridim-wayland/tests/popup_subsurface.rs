@@ -152,9 +152,6 @@ impl Client {
     /// positioner. The buffer is attached in the configure handler, as the
     /// protocol requires.
     fn create_popup(&mut self, qh: &QueueHandle<Self>) {
-        if self.popup_surface.is_some() {
-            return;
-        }
         let (Some(compositor), Some(wm_base), Some(parent)) = (
             self.compositor.clone(),
             self.wm_base.clone(),
@@ -696,8 +693,9 @@ fn real_popup_and_subsurface_are_composited_and_popup_dismissed() {
         );
     }
 
-    // Clicking outside the popup dismisses it: the client receives
-    // popup_done and the popup plane leaves the scene, the subsurface stays.
+    // Clicking outside the popup (a focus change to the window) dismisses it:
+    // the client receives popup_done and the popup plane leaves the scene, the
+    // subsurface stays.
     {
         let rt = runtime.lock().unwrap();
         let popup_node = find_node(&rt, "popup ").unwrap();
@@ -719,6 +717,44 @@ fn real_popup_and_subsurface_are_composited_and_popup_dismissed() {
         assert!(
             rt.scene.get(sub_node).is_some(),
             "subsurface was removed with the popup"
+        );
+    }
+
+    // Background clicks use the explicit dismiss command; a client may open a
+    // fresh popup afterwards (another menu), which must map again.
+    {
+        client.popup_done = false;
+        client.popup_configured = false;
+        client.create_popup(&qh);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            queue.roundtrip(&mut client).unwrap();
+            let popups = {
+                let rt = runtime.lock().unwrap();
+                surface_nodes(&rt).len()
+            };
+            if client.popup_configured && popups == 3 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(client.popup_configured, "second popup did not map");
+        host.dismiss_popups();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while Instant::now() < deadline && !client.popup_done {
+            queue.roundtrip(&mut client).unwrap();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(
+            client.popup_done,
+            "explicit dismiss did not send popup_done"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+        let rt = runtime.lock().unwrap();
+        assert_eq!(
+            surface_nodes(&rt).len(),
+            2,
+            "explicit dismiss left the second popup mapped"
         );
     }
 

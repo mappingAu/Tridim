@@ -89,13 +89,37 @@ impl std::fmt::Debug for WaylandHost {
 #[derive(Debug)]
 enum HostCommand {
     FocusNode(NodeId),
-    Key { keycode: u32, pressed: bool },
-    PointerMotion { x: f64, y: f64 },
-    PointerButton { button: u32, pressed: bool },
-    PointerAxis { horizontal: f64, vertical: f64 },
-    TouchDown { slot: u32, x: f64, y: f64 },
-    TouchMove { slot: u32, x: f64, y: f64 },
-    TouchUp { slot: u32 },
+    Key {
+        keycode: u32,
+        pressed: bool,
+    },
+    PointerMotion {
+        x: f64,
+        y: f64,
+    },
+    PointerButton {
+        button: u32,
+        pressed: bool,
+    },
+    PointerAxis {
+        horizontal: f64,
+        vertical: f64,
+    },
+    TouchDown {
+        slot: u32,
+        x: f64,
+        y: f64,
+    },
+    TouchMove {
+        slot: u32,
+        x: f64,
+        y: f64,
+    },
+    TouchUp {
+        slot: u32,
+    },
+    /// Dismiss every open popup (background click / Escape).
+    DismissPopups,
 }
 
 impl WaylandHost {
@@ -186,6 +210,12 @@ impl WaylandHost {
 
     pub fn touch_up(&self, slot: u32) {
         let _ = self.commands.send(HostCommand::TouchUp { slot });
+    }
+
+    /// Dismisses every open popup with `popup_done`. Backends call this when
+    /// the user clicks empty space (no surface is picked) or presses Escape.
+    pub fn dismiss_popups(&self) {
+        let _ = self.commands.send(HostCommand::DismissPopups);
     }
 
     pub fn focus_runtime(&self, runtime: &Arc<Mutex<Runtime>>, node: NodeId) {
@@ -984,6 +1014,7 @@ impl WlState {
                     touch.frame(self);
                 }
             }
+            HostCommand::DismissPopups => self.dismiss_popups(),
             HostCommand::TouchUp { slot } => {
                 let serial = self.next_serial();
                 let touch = self.touch.clone();

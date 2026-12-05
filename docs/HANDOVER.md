@@ -131,8 +131,9 @@ meet them unaware.
 12. **Popups are dismissed on focus changes, not only explicit grabs.** The
     nested presenter sends `FocusNode` when the picked node changes; the host
     sends `popup_done` and removes the plane for every popup not containing the
-    new target. Escape does the same. Test both paths before changing the input
-    routing.
+    new target. Escape and background clicks/touches (no picked node) use
+    `WaylandHost::dismiss_popups` explicitly. Test all three paths before
+    changing the input routing.
 
 ## 5. Documentation map and conventions
 

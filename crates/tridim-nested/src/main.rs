@@ -322,6 +322,10 @@ impl NestedApp {
                 }
             }
         } else {
+            if pressed {
+                // A click on empty space dismisses open menus/popups.
+                self.host.dismiss_popups();
+            }
             if let Ok(mut rt) = self.runtime.lock() {
                 let _ =
                     rt.pointer_button(tridim_core::input::PointerButton::Left, pressed, screen, 0);
@@ -367,6 +371,10 @@ impl NestedApp {
                     return;
                 }
             }
+        }
+        if phase == TouchPhase::Down {
+            // A touch on empty space dismisses open menus/popups.
+            self.host.dismiss_popups();
         }
         if let Ok(mut rt) = self.runtime.lock() {
             let contact = TouchContact {
