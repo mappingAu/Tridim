@@ -3,11 +3,11 @@ Version: @VERSION@
 Section: x11
 Priority: optional
 Architecture: @ARCH@
-Maintainer: Tridim contributors <tridim@example.invalid>
+Maintainer: Tridim <mappinghq@outlook.com>
 Installed-Size: @SIZE@
 Depends: libc6 (>= 2.39), libgcc-s1, libxkbcommon0
-Homepage: https://example.invalid/tridim
-Description: spatial 3D window-management reference core
+Homepage: https://github.com/mappingAu/Tridim
+Description: A spatial, touch-first 3D window manager for Linux/Wayland (reference core)
  Tridim treats the desktop as a 3D scene. This package contains the headless
  reference compositor, 3D layer API, deterministic renderer, configuration
  tooling and documentation. The Wayland session backend is not included in

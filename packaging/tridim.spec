@@ -1,9 +1,9 @@
 Name:           tridim
 Version:        0.1.0
 Release:        1
-Summary:        Spatial 3D window-management reference core
+Summary:        A spatial, touch-first 3D window manager for Linux/Wayland (reference core)
 License:        MIT OR Apache-2.0
-URL:            https://example.invalid/tridim
+URL:            https://github.com/mappingAu/Tridim
 BuildArch:      x86_64
 Requires:       glibc
 Requires:       libxkbcommon
@@ -30,5 +30,5 @@ cp -a %{_sourcedir}/stage/. %{buildroot}/
 %{_prefix}/lib/systemd/user/tridim-headless.service
 
 %changelog
-* Thu Nov 12 2026 Tridim contributors <tridim@example.invalid> - 0.1.0-1
+* Thu Nov 12 2026 Tridim <mappinghq@outlook.com> - 0.1.0-1
 - Initial M0 reference core package

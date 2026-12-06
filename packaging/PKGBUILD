@@ -1,4 +1,4 @@
-# Maintainer: Tridim contributors <tridim@example.invalid>
+# Maintainer: Tridim <mappinghq@outlook.com>
 # Source package recipe. Preferred input: the Git tree (see build-packages.sh,
 # which generates a complete source tarball as a VCS source below). The
 # 0.1.0 artifacts in dist/ were produced by packaging/build-packages.sh (manual
@@ -6,13 +6,13 @@
 pkgname=tridim
 pkgver=0.1.0
 pkgrel=1
-pkgdesc="Spatial 3D window-management reference core"
+pkgdesc="A spatial, touch-first 3D window manager for Linux/Wayland (reference core)"
 arch=('x86_64')
-url="https://example.invalid/tridim"
+url="https://github.com/mappingAu/Tridim"
 license=('MIT' 'Apache-2.0')
 depends=('glibc' 'gcc-libs' 'libxkbcommon')
 makedepends=('cargo' 'rust' 'git')
-source=("git+https://example.invalid/tridim#tag=v0.1.0-m1bootstrap")
+source=("git+https://github.com/mappingAu/Tridim#tag=v0.1.0-m1bootstrap")
 sha256sums=('SKIP')
 
 build() {

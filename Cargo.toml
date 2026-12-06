@@ -17,8 +17,8 @@ edition = "2021"
 rust-version = "1.85"
 license = "MIT OR Apache-2.0"
 authors = ["Tridim contributors"]
-repository = "https://example.invalid/tridim"
-description = "A spatial, touch-first 3D window manager for Wayland"
+repository = "https://github.com/mappingAu/Tridim"
+description = "A spatial, touch-first 3D window manager for Linux/Wayland"
 
 [workspace.dependencies]
 tridim-core = { path = "crates/tridim-core" }

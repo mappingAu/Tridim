@@ -96,10 +96,10 @@ cat > "$ARCHROOT/.PKGINFO" <<PKGINFO
 pkgname = tridim
 pkgbase = tridim
 pkgver = $PKGVER
-pkgdesc = Spatial 3D window-management reference core
-url = https://example.invalid/tridim
+pkgdesc = A spatial, touch-first 3D window manager for Linux/Wayland (reference core)
+url = https://github.com/mappingAu/Tridim
 builddate = $(date +%s)
-packager = Tridim contributors <tridim@example.invalid>
+packager = Tridim <mappinghq@outlook.com>
 size = $(du -sb "$ARCHROOT" | cut -f1)
 arch = $ARCH_ARCH
 license = MIT
