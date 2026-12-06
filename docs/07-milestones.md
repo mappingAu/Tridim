@@ -49,7 +49,8 @@ clients; 3D API content is rendered by the GPU.
 **Already bootstrapped in the workspace:** real xdg-shell/wl_shm clients,
 SHM-to-scene upload, seat input, xdg_popup and wl_subsurface compositing with
 popup dismissal (verified by real-client tests), one static wl_output, a
-nested winit presenter validated in a Fedora 45 VM under Xvfb, and a
+nested winit presenter validated in a Fedora 45 VM under Xvfb and natively on
+KDE Plasma Wayland (window + Konsole hosting), and a
 `tridim drm-demo` direct DRM/KMS dumb-buffer scan-out bring-up (4096×2160 in
 the VM). Still missing for M1 exit: DRM/KMS and GPU,
 dmabuf, real output management, configure/resize, server-side decoration

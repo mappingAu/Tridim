@@ -55,9 +55,10 @@ sudo ./target/release/tridim --config contrib/tridim.kdl \
     drm-demo --seconds 5 --demo-windows 3
 sudo systemctl start kmsconvt@tty1
 
-# Experimental nested presenter (GUI; run only inside a VM/container display).
-# It starts its own Wayland host and hosts apps; do not reuse a socket already
-# owned by `tridim run`.
+# Experimental nested presenter (GUI; run inside a VM/container display or a
+# nested desktop session — never as a host DRM session). It starts its own
+# Wayland host and hosts apps; do not reuse a socket already owned by
+# `tridim run`. Validated under Xvfb and on KDE Plasma Wayland.
 ./target/release/tridim-nested --demo-windows 1
 ```
 
