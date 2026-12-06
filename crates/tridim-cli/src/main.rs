@@ -99,8 +99,8 @@ enum Command {
         #[arg(long, default_value_t = 4)]
         demo_windows: usize,
     },
-    /// Render a sequence and report p50/p99 frame time. Exits 2 when the gate
-    /// is exceeded.
+    /// Render a sequence and report p50/p95/p99 frame time plus a frame-time
+    /// histogram. Exits 2 when the p99 gate is exceeded.
     Bench {
         #[arg(long, default_value_t = 24)]
         windows: usize,
@@ -325,24 +325,28 @@ fn run_cli() -> Result<()> {
                 }
             }
             times.sort_by(|a, b| a.partial_cmp(b).unwrap());
-            let pct = |p: f64| times[((times.len() as f64 - 1.0) * p).round() as usize];
+            let p50 = percentile(&times, 0.50);
+            let p95 = percentile(&times, 0.95);
+            let p99 = percentile(&times, 0.99);
+            let histogram = FrameTimeHistogram::from_ms(&times);
             let result = json!({
                 "windows": windows,
                 "layers": layers,
                 "frames": frames,
                 "width": width,
                 "height": height,
-                "p50_ms": pct(0.50),
-                "p99_ms": pct(0.99),
+                "p50_ms": p50,
+                "p95_ms": p95,
+                "p99_ms": p99,
                 "max_ms": times.last(),
                 "p99_gate_ms": p99_gate_ms,
+                "histogram_ms": histogram.to_json(),
             });
             println!("{}", serde_json::to_string_pretty(&result)?);
-            if pct(0.99) > p99_gate_ms {
+            if p99 > p99_gate_ms {
                 eprintln!(
                     "performance gate failed: p99 {:.2} ms > {:.2} ms",
-                    pct(0.99),
-                    p99_gate_ms
+                    p99, p99_gate_ms
                 );
                 std::process::exit(2);
             }
@@ -554,4 +558,111 @@ fn spawn_config_watcher(path: PathBuf, runtime: Arc<std::sync::Mutex<Runtime>>) 
             }
         })
         .ok();
+}
+
+/// Nearest-rank percentile over an ascending-sorted sample of frame times.
+///
+/// This keeps the exact index formula the bench gate has always used:
+/// `round((n - 1) * p)`.
+fn percentile(sorted_ms: &[f64], p: f64) -> f64 {
+    sorted_ms[((sorted_ms.len() as f64 - 1.0) * p).round() as usize]
+}
+
+/// Fixed-bucket frame-time histogram in milliseconds, matching the buckets
+/// documented in `docs/08-qa.md`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+struct FrameTimeHistogram {
+    /// `[0, 8)` ms.
+    lt_8: usize,
+    /// `[8, 16)` ms.
+    from_8_to_16: usize,
+    /// `[16, 33)` ms.
+    from_16_to_33: usize,
+    /// `[33, 50)` ms.
+    from_33_to_50: usize,
+    /// `[50, inf)` ms.
+    gte_50: usize,
+}
+
+impl FrameTimeHistogram {
+    fn from_ms(times_ms: &[f64]) -> Self {
+        let mut histogram = Self::default();
+        for &ms in times_ms {
+            let bucket = if ms < 8.0 {
+                &mut histogram.lt_8
+            } else if ms < 16.0 {
+                &mut histogram.from_8_to_16
+            } else if ms < 33.0 {
+                &mut histogram.from_16_to_33
+            } else if ms < 50.0 {
+                &mut histogram.from_33_to_50
+            } else {
+                &mut histogram.gte_50
+            };
+            *bucket += 1;
+        }
+        histogram
+    }
+
+    fn to_json(self) -> serde_json::Value {
+        json!({
+            "lt_8": self.lt_8,
+            "8_16": self.from_8_to_16,
+            "16_33": self.from_16_to_33,
+            "33_50": self.from_33_to_50,
+            "gte_50": self.gte_50,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{percentile, FrameTimeHistogram};
+
+    #[test]
+    fn percentile_uses_nearest_rank_on_sorted_sample() {
+        let sample = [1.0, 2.0, 3.0, 4.0, 5.0];
+        assert_eq!(percentile(&sample, 0.0), 1.0);
+        assert_eq!(percentile(&sample, 0.50), 3.0);
+        assert_eq!(percentile(&sample, 0.95), 5.0);
+        assert_eq!(percentile(&sample, 1.0), 5.0);
+        assert_eq!(percentile(&[42.0], 0.99), 42.0);
+    }
+
+    #[test]
+    fn histogram_covers_documented_buckets_and_boundaries() {
+        // Sorted sample with one value on each bucket boundary.
+        let sample = [1.0, 7.9, 8.0, 15.9, 16.0, 32.9, 33.0, 49.9, 50.0, 100.0];
+        let histogram = FrameTimeHistogram::from_ms(&sample);
+        assert_eq!(
+            histogram,
+            FrameTimeHistogram {
+                lt_8: 2,
+                from_8_to_16: 2,
+                from_16_to_33: 2,
+                from_33_to_50: 2,
+                gte_50: 2,
+            }
+        );
+        // Every measurement lands in exactly one bucket.
+        let total = histogram.lt_8
+            + histogram.from_8_to_16
+            + histogram.from_16_to_33
+            + histogram.from_33_to_50
+            + histogram.gte_50;
+        assert_eq!(total, sample.len());
+
+        let json = histogram.to_json();
+        assert_eq!(json["lt_8"], 2);
+        assert_eq!(json["8_16"], 2);
+        assert_eq!(json["16_33"], 2);
+        assert_eq!(json["33_50"], 2);
+        assert_eq!(json["gte_50"], 2);
+    }
+
+    #[test]
+    fn histogram_of_empty_sample_is_all_zero() {
+        let histogram = FrameTimeHistogram::from_ms(&[]);
+        assert_eq!(histogram, FrameTimeHistogram::default());
+    }
 }
