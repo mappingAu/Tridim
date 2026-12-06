@@ -186,6 +186,8 @@ TDs closed: TD-011, TD-016, TD-017, TD-020, TD-021, TD-023, TD-024.
 | 024 script examples wiring | M3 | no |
 | 025 nested presenter VM validation | M1 | partial: render/input/resize/exit done; touch + app matrix remain |
 | 026 server-side decorations (popups/subsurfaces done) | M2 | no |
+| 027 control IPC (query/action/subscribe) | M2 | no |
+| 028 render thread + immutable snapshot | M1/M2 | no |
 
 ## Why this order
 

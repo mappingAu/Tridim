@@ -26,7 +26,7 @@ frontends:
 **Do not treat this as a daily-driver session yet.** The critical open items
 (DRM/KMS, GPU + DMA-BUF, server-side decorations, IME, clipboard/DnD, shell
 process, session/lock) are listed with severity, current behaviour and completion path
-in [`../KNOWN_LIMITATIONS.md`](../KNOWN_LIMITATIONS.md) as **TD-001…TD-026**.
+in [`../KNOWN_LIMITATIONS.md`](../KNOWN_LIMITATIONS.md) as **TD-001…TD-028**.
 Every partial capability in the availability matrix in
 [`00-overview.md`](00-overview.md#complete-availability-matrix) maps to one TD.
 
@@ -164,6 +164,8 @@ meet them unaware.
 | [`07-milestones.md`](07-milestones.md) | M0–M3 exit criteria and TD→milestone map |
 | [`08-qa.md`](08-qa.md) | test pyramid, perf gates, VM rule, manual checklists, release checklist |
 | [`09-packaging.md`](09-packaging.md) | package contents, build/verify, signing gaps |
+| [`10-original-brief.md`](10-original-brief.md) | the original project brief (source, advisory) |
+| [`11-brief-traceability.md`](11-brief-traceability.md) | brief → design/TD mapping, wgpu deviation, new TD-027/028 |
 | [`../KNOWN_LIMITATIONS.md`](../KNOWN_LIMITATIONS.md) | every gap, severity, workaround, completion path |
 
 Normative code: `tridim-api` for the protocol, `tridim-config` for the schema,

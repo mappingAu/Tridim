@@ -12,6 +12,8 @@
 | [07-milestones](07-milestones.md) | M0–M3, exit criteria, issue map |
 | [08-qa](08-qa.md) | automated/manual tests, VM rule, defect severity, release checklist |
 | [09-packaging](09-packaging.md) | deb/rpm/Arch artifacts, contents, install/verify |
+| [10-original-brief](10-original-brief.md) | the original project brief (source, advisory) |
+| [11-brief-traceability](11-brief-traceability.md) | brief → design/TD traceability, deviations and gap audit |
 | [HANDOVER](HANDOVER.md) | next-maintainer guide: environment, git workflow, known traps, backup/restore |
 | [KNOWN_LIMITATIONS](../KNOWN_LIMITATIONS.md) | authoritative user-visible gap list (TD-*) |
 

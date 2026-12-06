@@ -121,6 +121,7 @@ Start with the [architecture one-pager](docs/00-overview.md), then:
 - [Milestones M0–M3](docs/07-milestones.md)
 - [Testing, QA and manual checklists](docs/08-qa.md)
 - [Packaging](docs/09-packaging.md)
+- [Original brief](docs/10-original-brief.md) and [brief traceability](docs/11-brief-traceability.md)
 - [Known limitations and issue map](KNOWN_LIMITATIONS.md)
 - [Handover for the next maintainer](docs/HANDOVER.md) — environment, git
   workflow, known traps found during the documentation audit, and a backup

@@ -75,6 +75,13 @@
 
 ### Documentation and handover
 
+- Added the original project brief (`docs/10-original-brief.md`) and a
+  traceability audit (`docs/11-brief-traceability.md`). The audit records the
+  intentional Vulkan/GLES (not wgpu) decision, the missing general IPC and
+  render-thread/snapshot model, and adds **TD-027** (control IPC) and
+  **TD-028** (render thread).
+
+
 - New `docs/HANDOVER.md`: environment facts, build/verify commands, Git
   conventions, ten known traps found during the documentation audit, and
   backup/restore instructions. Shipped inside the packages.
