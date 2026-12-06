@@ -32,7 +32,7 @@ Delivered:
 
 Exit evidence (all currently green):
 
-- `cargo test --workspace`: 91 tests, including proptest and insta snapshots,
+- `cargo test --workspace`: 96 tests, including proptest and insta snapshots,
   socket e2e, a real xdg-shell client and pixel baseline.
 - `cargo clippy --workspace --all-targets -- -D warnings`.
 - `scripts/perf-gate.sh` (CPU renderer; threshold documented).

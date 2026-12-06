@@ -9,6 +9,14 @@
   RGBA textures are copied into the runtime; keyboard, pointer and touch are
   routed through a real seat. An integration test uses a real
   `wayland-client` xdg-shell/wl_shm client and asserts texture + input events.
+- `tridim-wayland`: two-client regression tests for primary selection and for
+  xdg_popup repositioning / popup-of-popup stacking.
+- `tridim-cli`: `tridim bench` now reports p95 and a 5-bucket frame-time
+  histogram alongside p50/p99/max (TD-017); the p99 gate and exit code 2 are
+  unchanged.
+- Packaging and Cargo metadata now use the real repository
+  `https://github.com/mappingAu/Tridim` and the `Tridim <mappinghq@outlook.com>`
+  maintainer identity instead of `example.invalid` placeholders.
 - `tridim-wayland`: clipboard and primary selection for 2D clients.
   `wl_data_device_manager` v3 and `zwp_primary_selection_device_manager_v1`
   are advertised, both focus states follow keyboard focus, and Smithay relays

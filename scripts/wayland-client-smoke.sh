@@ -8,4 +8,4 @@ if [[ -x "$ROOT/.toolchain/cargo/bin/cargo" ]]; then
   export CARGO_HOME="$ROOT/.toolchain/cargo" RUSTUP_HOME="$ROOT/.toolchain/rustup"
   export PATH="$CARGO_HOME/bin:$PATH"
 fi
-cargo test -p tridim-wayland --test real_client --test popup_subsurface --test clipboard -- --nocapture
+cargo test -p tridim-wayland --test real_client --test popup_subsurface --test clipboard --test primary_selection --test popup_reposition -- --nocapture
