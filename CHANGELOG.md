@@ -24,6 +24,9 @@
   DRM/KMS output (dumb buffer, full-rect dirty FB, 1280-wide render upscaled to
   the mode). Validated in the Fedora 45 VM at 4096×2160; it is the first P0/M1
   scan-out slice and deliberately has no input/session management yet.
+- `tridim-cli`: `drm-demo --wayland` also starts `WaylandHost`, so a real client
+  can be hosted while the scene is scanned out through KMS. Validated in the
+  VM with `foot` (scene windows=1, textures=9) and a 213-frame run.
 - `tridim-wayland`: two-client regression tests for primary selection and for
   xdg_popup repositioning / popup-of-popup stacking.
 - `tridim-cli`: `tridim bench` now reports p95 and a 5-bucket frame-time

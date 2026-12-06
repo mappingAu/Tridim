@@ -53,6 +53,10 @@ WAYLAND_DISPLAY=/tmp/tridim-wayland.sock foot
 sudo systemctl stop kmsconvt@tty1        # or stop your display manager
 sudo ./target/release/tridim --config contrib/tridim.kdl \
     drm-demo --seconds 5 --demo-windows 3
+# Or host a real client while scanning out KMS:
+#   sudo tridim drm-demo --seconds 20 --demo-windows 0 \
+#       --wayland --wayland-socket /tmp/kms-wl.sock
+#   sudo env WAYLAND_DISPLAY=/tmp/kms-wl.sock XDG_RUNTIME_DIR=/tmp foot
 sudo systemctl start kmsconvt@tty1
 
 # Touch / fractional-scale test on a specific monitor (KDE Wayland):

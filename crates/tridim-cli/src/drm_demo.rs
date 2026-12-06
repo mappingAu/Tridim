@@ -10,6 +10,7 @@
 use std::fs::{File, OpenOptions};
 use std::os::fd::{AsFd, BorrowedFd};
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
@@ -22,6 +23,7 @@ use tridim_compositor::render::{render, RenderOptions};
 use tridim_compositor::Runtime;
 use tridim_config::Config;
 use tridim_core::camera::Viewport;
+use tridim_wayland::{WaylandHost, WaylandHostOptions};
 
 /// Cap for the CPU-rendered surface before scan-out upscaling.
 const MAX_RENDER_WIDTH: u32 = 1280;
@@ -31,6 +33,10 @@ pub struct DrmDemoOptions {
     pub seconds: u64,
     pub demo_windows: usize,
     pub config: Config,
+    /// Host real xdg-shell/wl_shm clients on a nested Wayland socket while the
+    /// scene is scanned out through KMS.
+    pub wayland: bool,
+    pub wayland_socket: Option<PathBuf>,
 }
 
 struct Card(File);
@@ -129,24 +135,44 @@ pub fn run(options: &DrmDemoOptions) -> Result<()> {
         render_width, render_height, width, height
     );
 
+    let runtime = Arc::new(Mutex::new(runtime));
+    let _wayland_host = if options.wayland {
+        let path = options
+            .wayland_socket
+            .clone()
+            .unwrap_or_else(default_wayland_socket);
+        let host = WaylandHost::start(runtime.clone(), WaylandHostOptions::new(&path))
+            .with_context(|| format!("starting Wayland host on {}", path.display()))?;
+        println!(
+            "drm-demo: real Wayland clients: WAYLAND_DISPLAY={}",
+            host.display_name()
+        );
+        Some(host)
+    } else {
+        None
+    };
+
     let mut mapping = card
         .map_dumb_buffer(&mut dumb)
         .context("mapping dumb buffer")?;
     let deadline = Instant::now() + Duration::from_secs(options.seconds.max(1));
     let mut frames = 0u64;
     while Instant::now() < deadline {
-        runtime.camera.orbit_input(Vec2::new(0.012, 0.0));
-        runtime.update_camera(1.0 / 60.0);
-        let image = render(
-            &runtime,
-            render_width,
-            render_height,
-            RenderOptions {
-                supersample: 1,
-                draw_shell: true,
-                draw_gizmo: true,
-            },
-        );
+        let image = {
+            let Ok(mut rt) = runtime.lock() else { break };
+            rt.camera.orbit_input(Vec2::new(0.012, 0.0));
+            rt.update_camera(1.0 / 60.0);
+            render(
+                &rt,
+                render_width,
+                render_height,
+                RenderOptions {
+                    supersample: 1,
+                    draw_shell: true,
+                    draw_gizmo: true,
+                },
+            )
+        };
         blit_scaled_rgba_to_xrgb(
             &image.pixels,
             mapping.as_mut(),
@@ -174,6 +200,14 @@ pub fn run(options: &DrmDemoOptions) -> Result<()> {
         std::thread::sleep(Duration::from_millis(33));
     }
     drop(mapping);
+    if let Ok(rt) = runtime.lock() {
+        println!(
+            "drm-demo: scene windows={} layers={} textures={}",
+            rt.windows.len(),
+            rt.layers.len(),
+            rt.surface_textures.len()
+        );
+    }
 
     // Leave the CRTC disabled; the console/greeter reclaims it on exit. This
     // also avoids scan-out from a framebuffer we are about to destroy.
@@ -210,6 +244,13 @@ fn blit_scaled_rgba_to_xrgb(
             dst_row[d + 3] = 0;
         }
     }
+}
+
+fn default_wayland_socket() -> PathBuf {
+    let dir = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    dir.join("tridim-kms-wayland.sock")
 }
 
 #[cfg(test)]

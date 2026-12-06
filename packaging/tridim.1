@@ -34,7 +34,9 @@ Print the flattened accessibility tree as JSON.
 .B drm-demo
 Present the software renderer directly on a DRM/KMS output (dumb buffer,
 full-rectangle dirty FB). Needs DRM master; run from a VT or with the greeter
-stopped. Options: \fB\-\-card\fP, \fB\-\-seconds\fP, \fB\-\-demo-windows\fP.
+stopped. Options: \fB\-\-card\fP, \fB\-\-seconds\fP, \fB\-\-demo-windows\fP,
+\fB\-\-wayland\fP and \fB\-\-wayland-socket\fP (host real xdg-shell clients while
+scanning out).
 .TP
 .B bench
 Measure software-render frame times and enforce a p99 gate.

@@ -52,7 +52,8 @@ popup dismissal (verified by real-client tests), one static wl_output, a
 nested winit presenter validated in a Fedora 45 VM under Xvfb and natively on
 KDE Plasma Wayland (window + Konsole hosting), and a
 `tridim drm-demo` direct DRM/KMS dumb-buffer scan-out bring-up (4096×2160 in
-the VM). Still missing for M1 exit: DRM/KMS and GPU,
+the VM) that also hosts a real `foot` client through `WaylandHost` while
+scanning out (windows=1, textures=9). Still missing for M1 exit: a production DRM/KMS session (seat/input) and GPU,
 dmabuf, real output management, configure/resize, server-side decoration
 negotiation, xdg-activation and the VM app matrix.
 

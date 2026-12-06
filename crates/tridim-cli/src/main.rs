@@ -110,6 +110,11 @@ enum Command {
         seconds: u64,
         #[arg(long, default_value_t = 2)]
         demo_windows: usize,
+        /// Also host real xdg-shell/wl_shm clients on a nested Wayland socket.
+        #[arg(long)]
+        wayland: bool,
+        #[arg(long, value_name = "PATH")]
+        wayland_socket: Option<PathBuf>,
     },
     /// Render a sequence and report p50/p95/p99 frame time plus a frame-time
     /// histogram. Exits 2 when the p99 gate is exceeded.
@@ -291,6 +296,8 @@ fn run_cli() -> Result<()> {
             card,
             seconds,
             demo_windows,
+            wayland,
+            wayland_socket,
         } => {
             let (config, _) = load_config(cli.config.as_deref())?;
             drm_demo::run(&drm_demo::DrmDemoOptions {
@@ -298,6 +305,8 @@ fn run_cli() -> Result<()> {
                 seconds,
                 demo_windows,
                 config,
+                wayland,
+                wayland_socket,
             })
         }
         Command::Bench {
