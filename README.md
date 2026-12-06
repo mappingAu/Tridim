@@ -55,6 +55,9 @@ sudo ./target/release/tridim --config contrib/tridim.kdl \
     drm-demo --seconds 5 --demo-windows 3
 sudo systemctl start kmsconvt@tty1
 
+# Touch / fractional-scale test on a specific monitor (KDE Wayland):
+./target/release/tridim-nested --output HDMI-A-1
+
 # Experimental nested presenter (GUI; run inside a VM/container display or a
 # nested desktop session — never as a host DRM session). It starts its own
 # Wayland host and hosts apps; do not reuse a socket already owned by
@@ -62,9 +65,11 @@ sudo systemctl start kmsconvt@tty1
 ./target/release/tridim-nested --demo-windows 1
 ```
 
-`tridim-nested` is compile-checked but **not exercised in the evaluation
-environment** (no virtual display server was available; physical testing is
-forbidden). Validate it in the VM before relying on it.
+`tridim-nested` is validated under Xvfb in the Fedora VM and natively on KDE
+Plasma Wayland (window, real client hosting, keyboard, resize, clean exit).
+Touch and 1.25x fractional scaling were validated on the host touchscreen with
+`--output HDMI-A-1`; see [docs/08](docs/08-qa.md) §6.3. Do not run it as a host
+DRM session or log out the test session.
 
 ![Headless reference render](contrib/preview.png)
 

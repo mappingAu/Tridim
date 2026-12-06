@@ -137,7 +137,7 @@ Installed size: ${SIZE_KB} KiB (includes tridim and tridim-nested)
 Artifacts:
 $(cd "$DIST" && ls -1 *.deb *.rpm *.pkg.tar.zst)
 Source: $(cd "$DIST" && ls -1 *-source.tar.gz)
-Important: DRM/KMS and GPU/dmabuf are not implemented. tridim-nested is experimental and needs VM validation (TD-025). See KNOWN_LIMITATIONS.md.
+Important: DRM/KMS and GPU/dmabuf are not implemented. tridim-nested is experimental (TD-025); it is validated under Xvfb and on KDE Plasma Wayland, but is not a DRM session. See KNOWN_LIMITATIONS.md.
 MANIFEST
 echo
 ls -lh "$DIST"/*.deb "$DIST"/*.rpm "$DIST"/*.pkg.tar.zst "$DIST/SHA256SUMS"

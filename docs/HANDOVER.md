@@ -45,7 +45,7 @@ manual run.
 | Native libraries | `libxkbcommon.so.0`, `libEGL`, Mesa Vulkan ICDs, `rpmbuild`, `ar`, `zstd`, `tar`, `python3`, `qemu-kvm`/`virsh` available |
 | Missing | Rust was not system-installed; no Wayland/Vulkan/libdrm `-devel` headers; **no display server** (no Wayland compositor, no Xvfb) |
 | Forbidden | Running Tridim on the physical machine under test — use a VM or container |
-| VM available (2026-12-05) | VirtualBox 7.2.22 VM `Fedora Minimal with GuestAddon` (Fedora 45, 4 vCPU, 3 GiB, VMSVGA, Guest Additions 7.2.22). SSH: `127.0.0.1:2222` (NAT forward) as `fedora` with `~/.ssh/tridim_vm_key`; Xvfb + weston-terminal were used for TD-025. The VM has an empty password for `fedora` on the console. The host KDE Plasma Wayland session may be used **only** for nested `tridim-nested` testing; never log out, restart the compositor or take DRM master on the host. Host input tests use `scripts/uinput-type.c` (needs `/dev/uinput` write access); `kdotool` needs dbus-1 development headers that are not installed. |
+| VM available (2026-12-05) | VirtualBox 7.2.22 VM `Fedora Minimal with GuestAddon` (Fedora 45, 4 vCPU, 3 GiB, VMSVGA, Guest Additions 7.2.22). SSH: `127.0.0.1:2222` (NAT forward) as `fedora` with `~/.ssh/tridim_vm_key`; Xvfb + weston-terminal were used for TD-025. The VM has an empty password for `fedora` on the console. The host KDE Plasma Wayland session may be used **only** for nested `tridim-nested` testing; never log out, restart the compositor or take DRM master on the host. Host input tests use `scripts/uinput-type.c` and `scripts/uinput-touch.c` (need `/dev/uinput` write access); `tridim-nested --output HDMI-A-1` pins the window to the 1920x1200@1.25 touchscreen. `kdotool` needs dbus-1 development headers that are not installed. |
 
 Rust lives in `.toolchain/` because the home directory was read-only. Any of
 these commands reproduce the verification:
@@ -54,7 +54,7 @@ these commands reproduce the verification:
 export CARGO_HOME=$PWD/.toolchain/cargo RUSTUP_HOME=$PWD/.toolchain/rustup
 export PATH=$CARGO_HOME/bin:$PATH
 
-cargo test --workspace                     # 98 tests, all passing at handover
+cargo test --workspace                     # 100 tests, all passing at handover
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 scripts/perf-gate.sh                       # CPU renderer gate, p99 < 50 ms

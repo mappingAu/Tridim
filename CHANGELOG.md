@@ -9,6 +9,12 @@
   RGBA textures are copied into the runtime; keyboard, pointer and touch are
   routed through a real seat. An integration test uses a real
   `wayland-client` xdg-shell/wl_shm client and asserts texture + input events.
+- `tridim-nested`: `--output <NAME>` opens fullscreen on a named monitor (Wayland
+  has no absolute positioning), keeping the viewport in logical pixels and
+  rendering at the window aspect. Validated on the host touchscreen
+  (`HDMI-A-1`, 1920x1200 @ 1.25): touch maps to the logical viewport and
+  reaches the hosted client; this makes touch and fractional-scaling checks
+  reproducible. Adds two nested regression tests.
 - `tridim-nested`: validated natively on the host KDE Plasma Wayland session
   (Wayland window via winit/softbuffer, real Konsole client hosted and
   composited, keyboard input via a uinput test helper). Test-only; no session

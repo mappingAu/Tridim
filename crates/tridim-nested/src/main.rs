@@ -18,7 +18,7 @@ use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{KeyCode, ModifiersState, PhysicalKey};
-use winit::window::{Window, WindowId};
+use winit::window::{Fullscreen, Window, WindowId};
 
 use tridim_compositor::{render, Runtime};
 use tridim_config::Config;
@@ -29,6 +29,9 @@ use tridim_wayland::{WaylandHost, WaylandHostOptions};
 
 const RENDER_WIDTH: u32 = 1280;
 const RENDER_HEIGHT: u32 = 720;
+/// CPU cost grows quadratically; keep at most this width and preserve the
+/// window aspect when the nested window is larger (fullscreen, HiDPI).
+const MAX_RENDER_WIDTH: f32 = 1280.0;
 
 #[derive(Parser, Debug)]
 #[command(
@@ -44,6 +47,11 @@ struct Args {
     /// Add synthetic 2D windows instead of relying entirely on real clients.
     #[arg(long, default_value_t = 1)]
     demo_windows: usize,
+    /// Open fullscreen on the monitor with this name (e.g. `HDMI-A-1`). Wayland
+    /// has no absolute window positioning, so fullscreen is how tests pin the
+    /// presenter to a specific output such as a touchscreen.
+    #[arg(long, value_name = "NAME")]
+    output: Option<String>,
 }
 
 fn main() -> Result<()> {
@@ -87,6 +95,7 @@ fn main() -> Result<()> {
         next_frame: Instant::now() + Duration::from_millis(16),
         frame_failed: false,
         framed_initial: false,
+        output: args.output,
     };
     event_loop.run_app(&mut app)?;
     Ok(())
@@ -119,6 +128,7 @@ struct NestedApp {
     /// The camera is snapped to frame the first window that appears, so the
     /// layout is not left half above the viewport.
     framed_initial: bool,
+    output: Option<String>,
 }
 
 impl ApplicationHandler for NestedApp {
@@ -126,9 +136,29 @@ impl ApplicationHandler for NestedApp {
         if self.window.is_some() {
             return;
         }
-        let attrs = Window::default_attributes()
+        let mut attrs = Window::default_attributes()
             .with_title("Tridim nested — experimental")
             .with_inner_size(winit::dpi::LogicalSize::new(1280.0, 720.0));
+        if let Some(name) = &self.output {
+            let monitors: Vec<_> = event_loop.available_monitors().collect();
+            let monitor = monitors.iter().find(|m| {
+                m.name()
+                    .is_some_and(|n| n.eq_ignore_ascii_case(name) || n.contains(name.as_str()))
+            });
+            match monitor {
+                Some(monitor) => {
+                    attrs =
+                        attrs.with_fullscreen(Some(Fullscreen::Borderless(Some(monitor.clone()))));
+                }
+                None => {
+                    let names: Vec<_> = monitors
+                        .iter()
+                        .map(|m| m.name().unwrap_or_else(|| "<unnamed>".into()))
+                        .collect();
+                    eprintln!("tridim-nested: output {name:?} not found; available: {names:?}");
+                }
+            }
+        }
         let window = match event_loop.create_window(attrs) {
             Ok(w) => Arc::new(w),
             Err(e) => {
@@ -153,14 +183,24 @@ impl ApplicationHandler for NestedApp {
                 return;
             }
         };
+        if std::env::var_os("TRIDIM_INPUT_DEBUG").is_some() {
+            eprintln!(
+                "nested: window inner={:?} scale={} output={:?}",
+                window.inner_size(),
+                window.scale_factor(),
+                self.output
+            );
+        }
         self.surface = Some(surface);
         self.window = Some(window);
+        self.sync_viewport();
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
-            WindowEvent::Resized(_) => {}
+            WindowEvent::Resized(_) => self.sync_viewport(),
+            WindowEvent::ScaleFactorChanged { .. } => self.sync_viewport(),
             WindowEvent::CursorMoved { position, .. } => {
                 self.cursor = (position.x, position.y);
                 self.on_cursor(self.cursor, false);
@@ -225,18 +265,34 @@ impl ApplicationHandler for NestedApp {
 }
 
 impl NestedApp {
-    fn screen(&self, pos: (f64, f64)) -> Option<glam::Vec2> {
-        let window = self.window.as_ref()?;
+    /// Keeps the logical viewport in sync with the window. Wayland/winit report
+    /// physical sizes; scene and input coordinates stay in logical pixels so
+    /// fractional scaling does not change layout or touch targets.
+    fn sync_viewport(&mut self) {
+        let Some(window) = self.window.as_ref() else {
+            return;
+        };
         let size = window.inner_size();
         if size.width == 0 || size.height == 0 {
-            return None;
+            return;
         }
+        let scale = window.scale_factor() as f32;
+        let logical = Viewport::new(size.width as f32 / scale, size.height as f32 / scale, scale);
+        if let Ok(mut rt) = self.runtime.lock() {
+            rt.viewport = logical;
+            if std::env::var_os("TRIDIM_INPUT_DEBUG").is_some() {
+                eprintln!(
+                    "nested: viewport {:.0}x{:.0} scale={:.2} physical={}x{}",
+                    logical.width, logical.height, logical.scale, size.width, size.height
+                );
+            }
+        }
+    }
+
+    fn screen(&self, pos: (f64, f64)) -> Option<glam::Vec2> {
+        let window = self.window.as_ref()?;
         let rt = self.runtime.lock().ok()?;
-        let vp = rt.viewport;
-        Some(glam::Vec2::new(
-            (pos.0 / size.width as f64) as f32 * vp.width,
-            (pos.1 / size.height as f64) as f32 * vp.height,
-        ))
+        to_viewport(pos, window.inner_size(), rt.viewport)
     }
 
     fn target_at(&self, screen: glam::Vec2) -> Option<(Target, glam::Vec2)> {
@@ -357,6 +413,12 @@ impl NestedApp {
             WPhase::Ended => TouchPhase::Up,
             WPhase::Cancelled => TouchPhase::Cancel,
         };
+        if std::env::var_os("TRIDIM_INPUT_DEBUG").is_some() {
+            eprintln!(
+                "nested: touch phase={phase:?} loc=({x:.1},{y:.1}) screen={screen:?} target={resolved:?} inner={:?}",
+                self.window.as_ref().map(|w| w.inner_size())
+            );
+        }
         if let Some(Target::WindowContent { node }) = resolved {
             let dims = self
                 .runtime
@@ -455,10 +517,11 @@ impl NestedApp {
         }
         let image = {
             let Ok(rt) = self.runtime.lock() else { return };
+            let (rw, rh) = render_extent(rt.viewport);
             render(
                 &rt,
-                RENDER_WIDTH,
-                RENDER_HEIGHT,
+                rw,
+                rh,
                 tridim_compositor::RenderOptions {
                     supersample: 1,
                     draw_shell: true,
@@ -490,6 +553,30 @@ impl NestedApp {
             self.frame_failed = true;
         }
     }
+}
+
+/// Maps a physical window position into the logical scene viewport. The
+/// physical/logical split is what makes 1.25x fractional scaling keep touch
+/// targets aligned with the rendered scene.
+fn to_viewport(
+    pos: (f64, f64),
+    physical: winit::dpi::PhysicalSize<u32>,
+    vp: Viewport,
+) -> Option<glam::Vec2> {
+    if physical.width == 0 || physical.height == 0 || vp.width <= 0.0 || vp.height <= 0.0 {
+        return None;
+    }
+    Some(glam::Vec2::new(
+        (pos.0 / physical.width as f64) as f32 * vp.width,
+        (pos.1 / physical.height as f64) as f32 * vp.height,
+    ))
+}
+
+/// Chooses the CPU render size: cap the width, keep the viewport aspect.
+fn render_extent(vp: Viewport) -> (u32, u32) {
+    let rw = vp.width.clamp(16.0, MAX_RENDER_WIDTH) as u32;
+    let rh = (vp.height * rw as f32 / vp.width).max(16.0) as u32;
+    (rw, rh)
 }
 
 fn evdev_key(code: KeyCode) -> Option<u32> {
@@ -594,5 +681,23 @@ mod tests {
         assert_eq!(evdev_key(KeyCode::Enter), Some(28));
         assert_eq!(evdev_key(KeyCode::SuperLeft), Some(125));
         assert_eq!(evdev_key(KeyCode::F12), None);
+    }
+    #[test]
+    fn fractional_scale_touch_maps_into_logical_viewport() {
+        // HDMI touchscreen: 1920x1200 physical at scale 1.25 -> 1536x960.
+        let vp = Viewport::new(1536.0, 960.0, 1.25);
+        let physical = winit::dpi::PhysicalSize::new(1920, 1200);
+        let mapped = to_viewport((960.0, 600.0), physical, vp).unwrap();
+        assert!((mapped.x - 768.0).abs() < 0.01);
+        assert!((mapped.y - 480.0).abs() < 0.01);
+        assert_eq!(render_extent(vp), (1280, 800));
+    }
+
+    #[test]
+    fn unscaled_window_renders_at_native_size_and_zero_sizes_are_ignored() {
+        let vp = Viewport::new(1280.0, 720.0, 1.0);
+        assert_eq!(render_extent(vp), (1280, 720));
+        let empty = winit::dpi::PhysicalSize::new(0, 0);
+        assert!(to_viewport((10.0, 10.0), empty, vp).is_none());
     }
 }

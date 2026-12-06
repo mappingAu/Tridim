@@ -19,7 +19,7 @@ decision.
 | True 3D scene; Blender-like orbit/pan/zoom/focus/overview | ✅ | `tridim-core` scene/camera/layouts, tests; docs/00 |
 | Rust, Linux/Wayland | ✅ | workspace, Smithay, CPU reference |
 | Complete, not a demo; every gap explicit with a path | ◐ | TD-001…TD-028; `KNOWN_LIMITATIONS.md` |
-| Touch first-class, same semantics as mouse/keyboard | ✅ core / ◐ hardware | gesture engine + tests; on-device matrix in docs/08 |
+| Touch first-class, same semantics as mouse/keyboard | ✅ core / ◐ hardware | gesture engine + tests; host touchscreen + 1.25x scaling validated with a synthetic device (docs/08 §6.3); physical-finger matrix still open |
 | Highly customisable (layouts, camera, gestures, rules, shaders), hot reload | ✅/◐ | KDL + Rhai, TD-013 for remaining wiring |
 | Existing 2D apps as planes, unmodified | ✅/◐ | xdg-shell/wl_shm, popups, subsurfaces; DRM/GPU/config-resize in TD-001/002 |
 | DE suite in 3D (panel, launcher, notifications, lock) | ◐ | models/hit tests only; TD-012/TD-023 |
@@ -38,7 +38,7 @@ decision.
 | IPC relation to the 3D API (same protocol, different namespace?) | ◐ | Documented boundary: 3D layer protocol is content/input, not WM control. A unified namespace is a design decision for TD-027 |
 | Crate layout `tridim-scene`/`input`/`ipc`/`compositor`/`config`/`api`/`de` | ◐ | Current split: `core` (scene/input/picking), `compositor`, `wayland`, `api`, `config`, `de`, `cli`, `nested`. Boundaries documented in docs/05; extraction is optional refactoring, not a behaviour gap |
 | Ownership maps to scene/client lifetime; small `unsafe` surface; thiserror/anyhow split | ✅/◐ | Runtime single-writer intent documented; code uses a mutex; unsafe confined to fd/dmabuf/ffi; errors split by layer |
-| Unit, scene-invariant, headless integration, touch replay tests | ✅/◐ | 98 tests incl. proptest/insta, socket e2e, real clients; fuzz and criterion benches are not present (test-infrastructure follow-up) |
+| Unit, scene-invariant, headless integration, touch replay tests | ✅/◐ | 100 tests incl. proptest/insta, socket e2e, real clients; fuzz and criterion benches are not present (test-infrastructure follow-up) |
 
 ## 3. Required deliverables
 

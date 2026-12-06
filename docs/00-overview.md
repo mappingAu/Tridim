@@ -204,7 +204,7 @@ docs, no implementation yet; **—** not applicable. Every ◐/○ has an issue 
 | Performance budgets / CI gate | ◐ | bench command + p50/p99 gate script; numbers firmware-dependent; no GPU path yet | TD-018, continuous |
 | Observability (frame tracing, API trace, touch trace) | ○ | benchmark and debug e2e; no tracing spans/ring buffers | TD-017, M3 |
 | deb/rpm/Arch packages | ✅ | builder produces real artifacts; no signatures | TD-021 |
-| Automated tests | ✅ | 98 tests incl. proptest, snapshots, socket e2e, real xdg-shell, popup/subsurface, clipboard and primary-selection clients, pixel baseline, perf | expand app matrix and VM matrix |
+| Automated tests | ✅ | 100 tests incl. proptest, snapshots, socket e2e, real xdg-shell, popup/subsurface, clipboard and primary-selection clients, pixel baseline, perf | expand app matrix and VM matrix |
 | Daily-driver completeness | ○ | requires M1+M2 and the TD-* gaps | M1/M2 exit criteria |
 
 ## Scope discipline
