@@ -20,6 +20,8 @@ use tridim_config::{Config, ConfigManager, ReloadOutcome};
 use tridim_core::camera::Viewport;
 use tridim_wayland::{WaylandHost, WaylandHostOptions};
 
+mod drm_demo;
+
 const DEFAULT_CONFIG: &str = include_str!("../../../contrib/tridim.kdl");
 
 #[derive(Parser, Debug)]
@@ -97,6 +99,16 @@ enum Command {
     /// Print the flattened accessibility tree as JSON.
     A11y {
         #[arg(long, default_value_t = 4)]
+        demo_windows: usize,
+    },
+    /// Present the software renderer directly on a DRM/KMS output (P0/M1
+    /// bring-up; needs DRM master, so run on a VT or with the greeter stopped).
+    DrmDemo {
+        #[arg(long, value_name = "PATH", default_value = "/dev/dri/card0")]
+        card: PathBuf,
+        #[arg(long, default_value_t = 5)]
+        seconds: u64,
+        #[arg(long, default_value_t = 2)]
         demo_windows: usize,
     },
     /// Render a sequence and report p50/p95/p99 frame time plus a frame-time
@@ -274,6 +286,19 @@ fn run_cli() -> Result<()> {
                 serde_json::to_string_pretty(&runtime.accessibility_tree())?
             );
             Ok(())
+        }
+        Command::DrmDemo {
+            card,
+            seconds,
+            demo_windows,
+        } => {
+            let (config, _) = load_config(cli.config.as_deref())?;
+            drm_demo::run(&drm_demo::DrmDemoOptions {
+                card,
+                seconds,
+                demo_windows,
+                config,
+            })
         }
         Command::Bench {
             windows,

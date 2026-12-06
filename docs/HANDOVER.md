@@ -54,7 +54,7 @@ these commands reproduce the verification:
 export CARGO_HOME=$PWD/.toolchain/cargo RUSTUP_HOME=$PWD/.toolchain/rustup
 export PATH=$CARGO_HOME/bin:$PATH
 
-cargo test --workspace                     # 96 tests, all passing at handover
+cargo test --workspace                     # 98 tests, all passing at handover
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 scripts/perf-gate.sh                       # CPU renderer gate, p99 < 50 ms

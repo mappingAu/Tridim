@@ -42,6 +42,7 @@ install -Dm644 LICENSE-APACHE "$STAGE/usr/share/doc/tridim/LICENSE-APACHE"
 install -Dm644 contrib/preview.png "$STAGE/usr/share/doc/tridim/preview.png"
 install -Dm644 contrib/wayland-preview.png "$STAGE/usr/share/doc/tridim/wayland-preview.png"
 install -Dm644 contrib/nested-vm-preview.png "$STAGE/usr/share/doc/tridim/nested-vm-preview.png"
+install -Dm644 contrib/drm-demo-vm.png "$STAGE/usr/share/doc/tridim/drm-demo-vm.png"
 # Documentation: keep the normative set with the package.
 install -d "$STAGE/usr/share/doc/tridim/docs"
 cp docs/*.md "$STAGE/usr/share/doc/tridim/docs/"

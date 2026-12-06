@@ -32,7 +32,7 @@ Delivered:
 
 Exit evidence (all currently green):
 
-- `cargo test --workspace`: 96 tests, including proptest and insta snapshots,
+- `cargo test --workspace`: 98 tests, including proptest and insta snapshots,
   socket e2e, a real xdg-shell client and pixel baseline.
 - `cargo clippy --workspace --all-targets -- -D warnings`.
 - `scripts/perf-gate.sh` (CPU renderer; threshold documented).
@@ -48,9 +48,10 @@ clients; 3D API content is rendered by the GPU.
 
 **Already bootstrapped in the workspace:** real xdg-shell/wl_shm clients,
 SHM-to-scene upload, seat input, xdg_popup and wl_subsurface compositing with
-popup dismissal (verified by real-client tests), one static wl_output, and a
-nested winit presenter validated in a Fedora 45 VM under Xvfb (rendering,
-pointer/keyboard input, resize, clean exit). Still missing for M1 exit: DRM/KMS and GPU,
+popup dismissal (verified by real-client tests), one static wl_output, a
+nested winit presenter validated in a Fedora 45 VM under Xvfb, and a
+`tridim drm-demo` direct DRM/KMS dumb-buffer scan-out bring-up (4096×2160 in
+the VM). Still missing for M1 exit: DRM/KMS and GPU,
 dmabuf, real output management, configure/resize, server-side decoration
 negotiation, xdg-activation and the VM app matrix.
 

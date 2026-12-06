@@ -49,6 +49,12 @@ python3 examples/tridim_layer_client.py /tmp/tridim.sock
   --demo-windows 0 --snapshot-every 500 --snapshot-out tridim-live.png &
 WAYLAND_DISPLAY=/tmp/tridim-wayland.sock foot
 
+# DRM/KMS bring-up (VM/VT only; takes DRM master and blanks the console).
+sudo systemctl stop kmsconvt@tty1        # or stop your display manager
+sudo ./target/release/tridim --config contrib/tridim.kdl \
+    drm-demo --seconds 5 --demo-windows 3
+sudo systemctl start kmsconvt@tty1
+
 # Experimental nested presenter (GUI; run only inside a VM/container display).
 # It starts its own Wayland host and hosts apps; do not reuse a socket already
 # owned by `tridim run`.

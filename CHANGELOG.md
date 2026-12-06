@@ -9,6 +9,10 @@
   RGBA textures are copied into the runtime; keyboard, pointer and touch are
   routed through a real seat. An integration test uses a real
   `wayland-client` xdg-shell/wl_shm client and asserts texture + input events.
+- `tridim-cli`: `tridim drm-demo` presents the software renderer directly on a
+  DRM/KMS output (dumb buffer, full-rect dirty FB, 1280-wide render upscaled to
+  the mode). Validated in the Fedora 45 VM at 4096×2160; it is the first P0/M1
+  scan-out slice and deliberately has no input/session management yet.
 - `tridim-wayland`: two-client regression tests for primary selection and for
   xdg_popup repositioning / popup-of-popup stacking.
 - `tridim-cli`: `tridim bench` now reports p95 and a 5-bucket frame-time

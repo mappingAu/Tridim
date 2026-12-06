@@ -20,3 +20,4 @@ clap = { workspace = true }
 serde_json = { workspace = true }
 anyhow = { workspace = true }
 glam = { workspace = true }
+drm = { workspace = true }

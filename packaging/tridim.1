@@ -31,6 +31,11 @@ Render one frame to PNG with the software renderer.
 .B a11y
 Print the flattened accessibility tree as JSON.
 .TP
+.B drm-demo
+Present the software renderer directly on a DRM/KMS output (dumb buffer,
+full-rectangle dirty FB). Needs DRM master; run from a VT or with the greeter
+stopped. Options: \fB\-\-card\fP, \fB\-\-seconds\fP, \fB\-\-demo-windows\fP.
+.TP
 .B bench
 Measure software-render frame times and enforce a p99 gate.
 .TP
