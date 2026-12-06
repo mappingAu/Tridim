@@ -45,26 +45,79 @@ four-finger tap toggles it. A title-bar tap selects the window and opens the
 gizmo without changing the global mode, so a quick touch workflow never needs
 the mode menu.
 
-### Navigate layer modifiers (mouse/keyboard)
+### Blender-style mouse defaults
+
+The mouse mapping follows Blender's viewport conventions. Middle-drag
+navigation works **anywhere over the scene, including over window content**, so
+a plane never blocks camera movement; left-click still goes to the app.
 
 | Input | Action |
 | --- | --- |
-| Left drag on background | orbit (yaw/pitch around target) |
-| Shift+left drag | pan camera in the view plane |
-| Middle drag | pan camera |
+| Middle drag | orbit (yaw/pitch around target) |
+| Shift+middle drag | pan camera in the view plane |
+| Ctrl+middle drag | dolly (vertical drag) |
 | Wheel | dolly (zoom) |
 | Shift+wheel | pan horizontally |
-| Ctrl+wheel | dolly with fine step |
+| Ctrl+wheel | dolly with a fine step |
+| Left click | select/focus the hit; empty space clears selection |
+| Left drag on background | orbit fallback for mice/trackpads without a middle button |
+| Left drag on title bar | move window in the camera plane |
+| Left drag on gizmo | translate/rotate/scale along the handle |
+| Right click | pass to the focused app; on empty space reserved for future context menus |
 | `Super+Space` | toggle navigate/manipulate |
 | Holding `Super` (config `navigate-mod`) | temporary navigate while over a window/gizmo |
 | `Super+Tab` | overview |
 | `Super+arrows` | focus next/prev, fly-to |
 | `Super+0` (config) | reset camera |
-| Esc | cancel current gesture / close overlay |
+| Esc | clear selection / close overlay |
 
-Holding the navigate modifier while dragging a title bar may still open the
-gizmo on click, but movement orbits. This gives Blender's “hold a modifier to
-navigate from anywhere” without a second mouse button on touch devices.
+### Blender-style keyboard defaults (when no app has keyboard focus)
+
+These run only when the focused surface is not a real client surface, so typing
+into a terminal still produces normal characters. `Super+Space`, `Super+Tab`
+and `Super+arrows` remain global.
+
+| Key | Action |
+| --- | --- |
+| Numpad 1 / 3 / 7 | front / right / top view (target and zoom preserved) |
+| Ctrl+Numpad 1 / 3 / 7 | back / left / bottom view |
+| Home | frame all windows on the workspace |
+| Numpad . or F | frame the selected window |
+| G / R / S | translate / rotate / scale gizmo for the selected (or focused) window |
+| Tab | toggle Navigate/Manipulate mode (Blender's mode switch analogue) |
+| Esc | clear selection and gizmo |
+
+Not implemented yet: Numpad 5 orthographic/perspective toggle, Numpad 0 camera
+view, trackball rotation. Numpad 5 is deliberately a no-op rather than a
+surprising mode change.
+
+### Prisma3D-style touch defaults
+
+Tridim's touch layer uses the same gesture vocabulary as a mobile 3D editor:
+one finger moves the view, two fingers pan/zoom, a tap selects. The sequence
+ownership rule above still applies (a touch that starts inside app content
+belongs to the app).
+
+| Touch input | Area | Action |
+| --- | --- | --- |
+| One-finger drag | background | orbit around the target (Prisma3D rotate view) |
+| Two-finger drag | background | pan camera |
+| Pinch | background | dolly (zoom in/out) |
+| Two-finger twist | background | roll camera (`camera.twist = "roll"` default) |
+| Tap | background | clear selection / close gizmo |
+| Double tap | background | reset camera |
+| Tap | title bar | focus; double tap flies to the window |
+| Tap | window content | focus + pass the tap to the app (app policy) |
+| Long press | any WM target | context menu / gesture hint |
+| Two-finger tap | background/chrome | undo the last window transform |
+| Three-finger tap | background | overview |
+| Four-finger tap | background | toggle Navigate/Manipulate |
+| Edge swipe | edge | launcher / notifications / back (see table below) |
+
+`InputEngine` emits one-finger orbit, two-finger pan, dolly and twist deltas
+independently; the camera composes them. A single-finger drag that starts on
+window content is forwarded to the app, matching the “apps own complete touch
+streams” rule.
 
 ## 3. Complete gesture table
 

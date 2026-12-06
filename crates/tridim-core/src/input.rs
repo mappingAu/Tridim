@@ -258,6 +258,11 @@ pub enum Action {
         screen: Vec2,
     },
     SelectionDragEnd,
+    /// A left click without a drag; the compositor resolves the hit and
+    /// selects/focuses it (Blender-style click selection).
+    PointerClick {
+        screen: Vec2,
+    },
     WindowDragBegin {
         node: NodeId,
         screen: Vec2,
@@ -518,6 +523,7 @@ struct LastTap {
 enum DragKind {
     Orbit,
     Pan,
+    Dolly,
     Window,
     Gizmo,
     Selection,
@@ -1298,7 +1304,18 @@ impl InputEngine {
                         DragKind::Orbit
                     }
                 }
-                (PointerButton::Middle, _) => DragKind::Pan,
+                // Blender-style viewport navigation: middle-drag orbits,
+                // Shift+middle pans, Ctrl+middle dollies. It works over window
+                // content too, so every plane remains navigable.
+                (PointerButton::Middle, _) => {
+                    if self.modifiers.shift {
+                        DragKind::Pan
+                    } else if self.modifiers.ctrl {
+                        DragKind::Dolly
+                    } else {
+                        DragKind::Orbit
+                    }
+                }
                 _ => return InputOutcome::none(),
             };
             self.pointer.drag = Some(PointerDrag {
@@ -1333,7 +1350,7 @@ impl InputEngine {
             self.pointer.drag = Some(drag);
             return InputOutcome::none();
         }
-        let actions = match drag.kind {
+        let mut actions = match drag.kind {
             DragKind::Window => match drag.target {
                 Target::WindowChrome { node } => vec![Action::WindowDragEnd { node }],
                 _ => vec![],
@@ -1353,6 +1370,12 @@ impl InputEngine {
             DragKind::Selection => vec![Action::SelectionDragEnd],
             _ => vec![],
         };
+        if !drag.moved
+            && button == PointerButton::Left
+            && matches!(drag.kind, DragKind::Orbit | DragKind::Window)
+        {
+            actions.push(Action::PointerClick { screen: pos });
+        }
         if actions.is_empty() {
             InputOutcome::none()
         } else {
@@ -1385,6 +1408,9 @@ impl InputEngine {
                 }
             }
             DragKind::Pan => vec![Action::CameraPan { delta_px: delta }],
+            DragKind::Dolly => vec![Action::CameraDolly {
+                factor: (-delta.y * 0.012).exp(),
+            }],
             DragKind::Window => match target {
                 Target::WindowChrome { node } => {
                     vec![Action::WindowDragUpdate { node, screen: pos }]
@@ -1419,6 +1445,15 @@ impl InputEngine {
         _time_ms: TimeMs,
     ) -> InputOutcome {
         let actions = match source {
+            AxisSource::Wheel if self.modifiers.shift => {
+                // Blender/2D convention: Shift+wheel pans sideways.
+                vec![Action::CameraPan {
+                    delta_px: glam::Vec2::new(-delta.y * 24.0, 0.0),
+                }]
+            }
+            AxisSource::Wheel if self.modifiers.ctrl => vec![Action::CameraDolly {
+                factor: (delta.y * 0.04).exp(),
+            }],
             AxisSource::Wheel => vec![Action::CameraDolly {
                 factor: (delta.y * 0.12).exp(),
             }],
@@ -1803,6 +1838,164 @@ mod tests {
         let o = e.handle(mv(1, 900.0, 450.0, 20));
         assert!(!has_camera(&o.actions));
         assert!(matches!(o.actions[0], Action::SelectionDragBegin { .. }));
+    }
+
+    fn mouse(button: PointerButton, pressed: bool, x: f32, y: f32, target: Target) -> InputEvent {
+        InputEvent::PointerButton {
+            pos: Vec2::new(x, y),
+            button,
+            pressed,
+            time_ms: 0,
+            target,
+        }
+    }
+
+    fn motion(x: f32, y: f32) -> InputEvent {
+        InputEvent::PointerMotion {
+            pos: Vec2::new(x, y),
+            time_ms: 16,
+            pressure: 1.0,
+        }
+    }
+
+    #[test]
+    fn blender_middle_drag_orbits_shift_pans_ctrl_dollies() {
+        let mut e = engine();
+        e.handle(mouse(
+            PointerButton::Middle,
+            true,
+            800.0,
+            450.0,
+            Target::Background,
+        ));
+        let o = e.handle(motion(830.0, 460.0));
+        assert!(
+            o.actions
+                .iter()
+                .any(|a| matches!(a, Action::CameraOrbit { .. })),
+            "{o:?}"
+        );
+        e.handle(mouse(
+            PointerButton::Middle,
+            false,
+            830.0,
+            460.0,
+            Target::Background,
+        ));
+
+        let mut e = engine();
+        e.modifiers.shift = true;
+        e.handle(mouse(
+            PointerButton::Middle,
+            true,
+            800.0,
+            450.0,
+            Target::Background,
+        ));
+        let o = e.handle(motion(830.0, 460.0));
+        assert!(
+            o.actions
+                .iter()
+                .any(|a| matches!(a, Action::CameraPan { .. })),
+            "{o:?}"
+        );
+        assert!(!o
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::CameraOrbit { .. })));
+
+        let mut e = engine();
+        e.modifiers.ctrl = true;
+        e.handle(mouse(
+            PointerButton::Middle,
+            true,
+            800.0,
+            450.0,
+            Target::Background,
+        ));
+        let o = e.handle(motion(800.0, 500.0));
+        assert!(
+            o.actions
+                .iter()
+                .any(|a| matches!(a, Action::CameraDolly { .. })),
+            "{o:?}"
+        );
+    }
+
+    #[test]
+    fn left_click_without_drag_emits_pointer_click() {
+        let mut e = engine();
+        e.handle(mouse(
+            PointerButton::Left,
+            true,
+            800.0,
+            450.0,
+            Target::Background,
+        ));
+        let o = e.handle(mouse(
+            PointerButton::Left,
+            false,
+            800.0,
+            450.0,
+            Target::Background,
+        ));
+        assert!(
+            o.actions
+                .iter()
+                .any(|a| matches!(a, Action::PointerClick { .. })),
+            "{o:?}"
+        );
+    }
+
+    #[test]
+    fn middle_navigation_works_over_content_without_passing() {
+        let node = NodeId(7);
+        let mut e = engine();
+        let o = e.handle(mouse(
+            PointerButton::Middle,
+            true,
+            800.0,
+            450.0,
+            Target::WindowContent { node },
+        ));
+        assert!(o.actions.is_empty());
+        let o = e.handle(motion(840.0, 450.0));
+        assert!(
+            o.actions
+                .iter()
+                .any(|a| matches!(a, Action::CameraOrbit { .. })),
+            "{o:?}"
+        );
+        assert!(!o
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PointerPass { .. })));
+    }
+
+    #[test]
+    fn wheel_zooms_and_shift_wheel_pans() {
+        let mut e = engine();
+        let wheel = |y: f32| InputEvent::PointerAxis {
+            pos: Vec2::new(800.0, 450.0),
+            delta: Vec2::new(0.0, y),
+            source: AxisSource::Wheel,
+            time_ms: 0,
+        };
+        let o = e.handle(wheel(1.0));
+        assert!(
+            o.actions
+                .iter()
+                .any(|a| matches!(a, Action::CameraDolly { .. })),
+            "{o:?}"
+        );
+        e.modifiers.shift = true;
+        let o = e.handle(wheel(1.0));
+        assert!(
+            o.actions
+                .iter()
+                .any(|a| matches!(a, Action::CameraPan { .. })),
+            "{o:?}"
+        );
     }
 
     #[test]

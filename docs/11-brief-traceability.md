@@ -38,7 +38,7 @@ decision.
 | IPC relation to the 3D API (same protocol, different namespace?) | ◐ | Documented boundary: 3D layer protocol is content/input, not WM control. A unified namespace is a design decision for TD-027 |
 | Crate layout `tridim-scene`/`input`/`ipc`/`compositor`/`config`/`api`/`de` | ◐ | Current split: `core` (scene/input/picking), `compositor`, `wayland`, `api`, `config`, `de`, `cli`, `nested`. Boundaries documented in docs/05; extraction is optional refactoring, not a behaviour gap |
 | Ownership maps to scene/client lifetime; small `unsafe` surface; thiserror/anyhow split | ✅/◐ | Runtime single-writer intent documented; code uses a mutex; unsafe confined to fd/dmabuf/ffi; errors split by layer |
-| Unit, scene-invariant, headless integration, touch replay tests | ✅/◐ | 100 tests incl. proptest/insta, socket e2e, real clients; fuzz and criterion benches are not present (test-infrastructure follow-up) |
+| Unit, scene-invariant, headless integration, touch replay tests | ✅/◐ | 108 tests incl. proptest/insta, socket e2e, real clients; fuzz and criterion benches are not present (test-infrastructure follow-up) |
 
 ## 3. Required deliverables
 

@@ -20,10 +20,11 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{KeyCode, ModifiersState, PhysicalKey};
 use winit::window::{Fullscreen, Window, WindowId};
 
-use tridim_compositor::{render, Runtime};
+use tridim_compositor::{render, Runtime, ViewPreset};
 use tridim_config::Config;
 use tridim_core::camera::Viewport;
-use tridim_core::input::{Target, TouchContact, TouchPhase};
+use tridim_core::gizmo::GizmoMode;
+use tridim_core::input::{Modifiers, Target, TouchContact, TouchPhase};
 use tridim_core::picking::PickPolicy;
 use tridim_wayland::{WaylandHost, WaylandHostOptions};
 
@@ -92,7 +93,9 @@ fn main() -> Result<()> {
         focused_app: None,
         app_drag: None,
         modifiers: ModifiersState::empty(),
+        nav_drag: false,
         next_frame: Instant::now() + Duration::from_millis(16),
+        input_start: Instant::now(),
         frame_failed: false,
         framed_initial: false,
         output: args.output,
@@ -123,6 +126,8 @@ struct NestedApp {
     focused_app: Option<u64>,
     app_drag: Option<(u64, bool)>,
     modifiers: ModifiersState,
+    nav_drag: bool,
+    input_start: Instant,
     next_frame: Instant,
     frame_failed: bool,
     /// The camera is snapped to frame the first window that appears, so the
@@ -217,19 +222,23 @@ impl ApplicationHandler for NestedApp {
                     rt.focus
                         .is_some_and(|node| rt.surface_texture(node).is_some())
                 });
-                if app_focused {
+                let navigate = self.modifiers.shift_key() || self.modifiers.control_key();
+                if app_focused && !navigate {
                     self.host.pointer_axis(dx, dy);
                 } else if let Ok(mut rt) = self.runtime.lock() {
                     let _ = rt.pointer_axis(
                         glam::Vec2::new(self.cursor.0 as f32, self.cursor.1 as f32),
                         glam::Vec2::new(dx as f32, dy as f32),
-                        tridim_core::input::AxisSource::Finger,
+                        tridim_core::input::AxisSource::Wheel,
                         0,
                     );
                 }
             }
             WindowEvent::ModifiersChanged(mods) => {
                 self.modifiers = mods.state();
+                if let Ok(mut rt) = self.runtime.lock() {
+                    rt.modifiers(core_modifiers(self.modifiers));
+                }
             }
             WindowEvent::KeyboardInput { event, .. } => {
                 self.on_key(&event);
@@ -317,10 +326,21 @@ impl NestedApp {
         Some((target, hit.uv))
     }
 
+    fn now_ms(&self) -> u64 {
+        self.input_start.elapsed().as_millis() as u64
+    }
+
     fn on_cursor(&mut self, pos: (f64, f64), pressed: bool) {
         let Some(screen) = self.screen(pos) else {
             return;
         };
+        if self.nav_drag {
+            if let Ok(mut rt) = self.runtime.lock() {
+                let _ = rt.pointer_motion(screen, self.now_ms());
+            }
+            self.forwarded = None;
+            return;
+        }
         let target = self.target_at(screen);
         if let Some((Target::WindowContent { node }, uv)) = target {
             if let Ok(mut rt) = self.runtime.lock() {
@@ -348,6 +368,21 @@ impl NestedApp {
     fn on_button(&mut self, button: MouseButton, pressed: bool) {
         if button == MouseButton::Left {
             self.on_left(pressed);
+            return;
+        }
+        if button == MouseButton::Middle {
+            let Some(screen) = self.screen(self.cursor) else {
+                return;
+            };
+            self.nav_drag = pressed;
+            if let Ok(mut rt) = self.runtime.lock() {
+                let _ = rt.pointer_button(
+                    tridim_core::input::PointerButton::Middle,
+                    pressed,
+                    screen,
+                    self.now_ms(),
+                );
+            }
             return;
         }
         let app_focused = self.runtime.lock().ok().is_some_and(|rt| {
@@ -395,8 +430,12 @@ impl NestedApp {
                 self.host.dismiss_popups();
             }
             if let Ok(mut rt) = self.runtime.lock() {
-                let _ =
-                    rt.pointer_button(tridim_core::input::PointerButton::Left, pressed, screen, 0);
+                let _ = rt.pointer_button(
+                    tridim_core::input::PointerButton::Left,
+                    pressed,
+                    screen,
+                    self.now_ms(),
+                );
             }
         }
     }
@@ -455,7 +494,7 @@ impl NestedApp {
                 id: touch.id,
                 pos: screen,
                 phase,
-                time_ms: 0,
+                time_ms: self.now_ms(),
                 pressure: touch.force.map(|f| f.normalized() as f32).unwrap_or(1.0),
                 major_mm: 8.0,
                 pen: false,
@@ -491,16 +530,52 @@ impl NestedApp {
                 _ => {}
             }
         }
+        let app_focused = self.runtime.lock().ok().is_some_and(|rt| {
+            rt.focus
+                .is_some_and(|node| rt.surface_texture(node).is_some())
+        });
+        if pressed && !app_focused {
+            if let PhysicalKey::Code(code) = event.physical_key {
+                if let Some(command) = navigation_command(code, self.modifiers) {
+                    self.apply_navigation(command);
+                    return;
+                }
+            }
+        }
         if let PhysicalKey::Code(code) = event.physical_key {
             if let Some(evdev) = evdev_key(code) {
-                let app_focused = self.runtime.lock().ok().is_some_and(|rt| {
-                    rt.focus
-                        .is_some_and(|node| rt.surface_texture(node).is_some())
-                });
                 if app_focused {
                     self.host.key(evdev, pressed);
                 }
             }
+        }
+    }
+
+    fn apply_navigation(&mut self, command: NavCommand) {
+        if std::env::var_os("TRIDIM_INPUT_DEBUG").is_some() {
+            eprintln!("nested: nav {command:?}");
+        }
+        let Ok(mut rt) = self.runtime.lock() else {
+            return;
+        };
+        match command {
+            NavCommand::View(preset) => rt.set_view(preset),
+            NavCommand::FrameAll => rt.frame_all(),
+            NavCommand::FrameSelected => {
+                rt.select_focused();
+                rt.frame_selected();
+            }
+            NavCommand::Gizmo(mode) => {
+                rt.select_focused();
+                rt.set_gizmo_mode(mode);
+            }
+            NavCommand::ToggleMode => {
+                let mode = rt.input.toggle_mode();
+                if mode == tridim_core::input::InteractionMode::Navigate {
+                    rt.select_node(None);
+                }
+            }
+            NavCommand::Clear => rt.select_node(None),
         }
     }
 
@@ -552,6 +627,57 @@ impl NestedApp {
         if buffer.present().is_err() {
             self.frame_failed = true;
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NavCommand {
+    View(ViewPreset),
+    FrameAll,
+    FrameSelected,
+    Gizmo(GizmoMode),
+    ToggleMode,
+    Clear,
+}
+
+/// Blender-style navigation shortcuts. They only run when no application has
+/// keyboard focus, so typing in a terminal still produces normal characters;
+/// Super+Space/Tab remain global.
+fn navigation_command(code: KeyCode, mods: ModifiersState) -> Option<NavCommand> {
+    let ctrl = mods.control_key();
+    Some(match code {
+        KeyCode::Numpad1 => NavCommand::View(if ctrl {
+            ViewPreset::Back
+        } else {
+            ViewPreset::Front
+        }),
+        KeyCode::Numpad3 => NavCommand::View(if ctrl {
+            ViewPreset::Left
+        } else {
+            ViewPreset::Right
+        }),
+        KeyCode::Numpad7 => NavCommand::View(if ctrl {
+            ViewPreset::Bottom
+        } else {
+            ViewPreset::Top
+        }),
+        KeyCode::Home => NavCommand::FrameAll,
+        KeyCode::NumpadDecimal | KeyCode::KeyF => NavCommand::FrameSelected,
+        KeyCode::KeyG => NavCommand::Gizmo(GizmoMode::Translate),
+        KeyCode::KeyR => NavCommand::Gizmo(GizmoMode::Rotate),
+        KeyCode::KeyS => NavCommand::Gizmo(GizmoMode::Scale),
+        KeyCode::Tab => NavCommand::ToggleMode,
+        KeyCode::Escape => NavCommand::Clear,
+        _ => return None,
+    })
+}
+
+fn core_modifiers(mods: ModifiersState) -> Modifiers {
+    Modifiers {
+        alt: mods.alt_key(),
+        ctrl: mods.control_key(),
+        shift: mods.shift_key(),
+        logo: mods.super_key(),
     }
 }
 
@@ -682,6 +808,56 @@ mod tests {
         assert_eq!(evdev_key(KeyCode::SuperLeft), Some(125));
         assert_eq!(evdev_key(KeyCode::F12), None);
     }
+    #[test]
+    fn blender_navigation_shortcuts() {
+        let plain = ModifiersState::empty();
+        assert_eq!(
+            navigation_command(KeyCode::Numpad1, plain),
+            Some(NavCommand::View(ViewPreset::Front))
+        );
+        assert_eq!(
+            navigation_command(KeyCode::Numpad3, plain),
+            Some(NavCommand::View(ViewPreset::Right))
+        );
+        assert_eq!(
+            navigation_command(KeyCode::Numpad7, plain),
+            Some(NavCommand::View(ViewPreset::Top))
+        );
+        assert_eq!(
+            navigation_command(KeyCode::Numpad1, ModifiersState::CONTROL),
+            Some(NavCommand::View(ViewPreset::Back))
+        );
+        assert_eq!(
+            navigation_command(KeyCode::NumpadDecimal, plain),
+            Some(NavCommand::FrameSelected)
+        );
+        assert_eq!(
+            navigation_command(KeyCode::KeyG, plain),
+            Some(NavCommand::Gizmo(GizmoMode::Translate))
+        );
+        assert_eq!(
+            navigation_command(KeyCode::KeyR, plain),
+            Some(NavCommand::Gizmo(GizmoMode::Rotate))
+        );
+        assert_eq!(
+            navigation_command(KeyCode::KeyS, plain),
+            Some(NavCommand::Gizmo(GizmoMode::Scale))
+        );
+        assert_eq!(
+            navigation_command(KeyCode::Home, plain),
+            Some(NavCommand::FrameAll)
+        );
+        assert_eq!(
+            navigation_command(KeyCode::Tab, plain),
+            Some(NavCommand::ToggleMode)
+        );
+        assert_eq!(
+            navigation_command(KeyCode::Escape, plain),
+            Some(NavCommand::Clear)
+        );
+        assert_eq!(navigation_command(KeyCode::KeyA, plain), None);
+    }
+
     #[test]
     fn fractional_scale_touch_maps_into_logical_viewport() {
         // HDMI touchscreen: 1920x1200 physical at scale 1.25 -> 1536x960.

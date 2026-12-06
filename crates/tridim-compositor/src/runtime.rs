@@ -18,7 +18,7 @@ use tridim_api::types::{
     LayerEventKind, LayerId, PointerButton as ApiPointerButton, TouchPhase as ApiTouchPhase,
 };
 use tridim_config::{Config, ConfigManager};
-use tridim_core::camera::{CameraController, Viewport};
+use tridim_core::camera::{CameraController, Easing, Viewport};
 use tridim_core::gizmo::{Gizmo, GizmoHandle, GizmoMode};
 use tridim_core::input::{
     Action, GestureAction, GestureEvent, InputEngine, InputEvent, InteractionMode, Modifiers,
@@ -233,6 +233,34 @@ pub struct A11yEntry {
 }
 
 /// The headless compositor state machine.
+/// Blender-style numpad view presets. The camera keeps its target and
+/// distance; only yaw/pitch/roll change, so 1/3/7 behave like Blender's
+/// front/right/top while the user keeps their current zoom.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ViewPreset {
+    Front,
+    Back,
+    Left,
+    Right,
+    Top,
+    Bottom,
+}
+
+impl ViewPreset {
+    fn yaw_pitch(self) -> (f32, f32) {
+        use std::f32::consts::{FRAC_PI_2, PI};
+        let top = 89.0_f32.to_radians();
+        match self {
+            ViewPreset::Front => (0.0, 0.0),
+            ViewPreset::Back => (PI, 0.0),
+            ViewPreset::Right => (FRAC_PI_2, 0.0),
+            ViewPreset::Left => (-FRAC_PI_2, 0.0),
+            ViewPreset::Top => (0.0, top),
+            ViewPreset::Bottom => (0.0, -top),
+        }
+    }
+}
+
 pub struct Runtime {
     pub config: Config,
     pub scene: SceneGraph,
@@ -1460,6 +1488,20 @@ impl Runtime {
                     self.end_drag();
                     effects.push(Effect::StateChanged);
                 }
+                Action::PointerClick { screen } => {
+                    let choice = self.pick_at(*screen, false, None);
+                    if let Some(hit) = choice.chosen {
+                        if self.windows.contains_key(&hit.node) {
+                            effects.extend(self.focus_node(
+                                Some(hit.node),
+                                tridim_api::types::FocusReason::Pointer,
+                            ));
+                            self.select_node(Some(hit.node));
+                        }
+                    } else {
+                        self.select_node(None);
+                    }
+                }
                 Action::SelectionDragBegin { screen } => {
                     if let Some(node) = self.selected {
                         self.begin_drag(node, DragKind::Selection, *screen);
@@ -2058,6 +2100,46 @@ impl Runtime {
                 self.viewport,
                 self.config.general.animation_duration_ms as f32 / 1000.0,
             );
+        }
+    }
+
+    /// Orients the camera to a Blender-style axis view while keeping the
+    /// orbit target and distance.
+    pub fn set_view(&mut self, preset: ViewPreset) {
+        let (yaw, pitch) = preset.yaw_pitch();
+        let mut pose = self.camera.camera.pose();
+        pose.yaw = yaw;
+        pose.pitch = pitch;
+        pose.roll = 0.0;
+        let duration = self.config.general.animation_duration_ms as f32 / 1000.0;
+        self.camera.fly_to(pose, duration, Easing::EaseInOutCubic);
+    }
+
+    /// Animates the camera to frame every window on the current workspace
+    /// (Blender `Home`).
+    pub fn frame_all(&mut self) {
+        self.overview();
+    }
+
+    /// Animates the camera to frame the selected window (`Numpad .` / `F`).
+    pub fn frame_selected(&mut self) {
+        let Some(node) = self.selected else {
+            return;
+        };
+        let cam = self.camera.camera.position();
+        let Some(aabb) = self.scene.world_aabb(node, Some(cam)) else {
+            return;
+        };
+        let pose = self.camera.camera.focus_pose(aabb, self.viewport);
+        let duration = self.config.general.animation_duration_ms as f32 / 1000.0;
+        self.camera.fly_to(pose, duration, Easing::EaseInOutCubic);
+    }
+
+    /// Selects the keyboard-focused window; used by G/R/S when nothing is
+    /// selected yet.
+    pub fn select_focused(&mut self) {
+        if let Some(node) = self.focus {
+            self.select_node(Some(node));
         }
     }
 
@@ -2686,6 +2768,13 @@ mod tests {
         Runtime::new(Config::default(), vp())
     }
 
+    fn finish_camera_animation(rt: &mut Runtime) {
+        for _ in 0..20 {
+            rt.camera.update(0.1);
+        }
+        assert!(!rt.camera.is_animating());
+    }
+
     fn scene_cube(name: &str, color: [f32; 3]) -> LayerDeclaration {
         let scene = SceneDescription {
             nodes: vec![SceneNode::mesh(
@@ -3051,5 +3140,63 @@ mod tests {
         );
         let after = rt.scene.get(created.node).unwrap().transform.translation;
         assert!((after - before).length() > 0.01, "{before:?} {after:?}");
+    }
+
+    #[test]
+    fn clicking_window_chrome_selects_it_and_background_clears() {
+        let mut rt = runtime();
+        let node = rt.add_window_2d("term", "Terminal", Vec2::new(1200.0, 800.0));
+        let centre = rt
+            .scene
+            .world_position(node, Some(rt.camera.camera.position()))
+            .unwrap();
+        rt.camera.camera.target = centre;
+        rt.camera.camera.pitch = 0.0;
+        rt.camera.camera.distance = 2.2;
+        let top = window_top_screen(&rt, node);
+        rt.pointer_button(PointerButton::Left, true, top, 0);
+        rt.pointer_button(PointerButton::Left, false, top, 1);
+        assert_eq!(rt.selected, Some(node), "title click should select");
+
+        let background = Vec2::new(2.0, 2.0);
+        rt.pointer_button(PointerButton::Left, true, background, 2);
+        rt.pointer_button(PointerButton::Left, false, background, 3);
+        assert_eq!(rt.selected, None, "background click should clear selection");
+    }
+
+    #[test]
+    fn blender_view_presets_orient_without_changing_zoom() {
+        let mut rt = runtime();
+        rt.camera.camera.target = glam::Vec3::new(1.0, 1.0, 1.0);
+        rt.camera.camera.distance = 4.0;
+        rt.set_view(ViewPreset::Front);
+        finish_camera_animation(&mut rt);
+        let pose = rt.camera.camera.pose();
+        assert!(pose.yaw.abs() < 1.0e-3, "{pose:?}");
+        assert!(pose.pitch.abs() < 1.0e-3, "{pose:?}");
+        assert!((pose.distance - 4.0).abs() < 1.0e-3);
+
+        rt.set_view(ViewPreset::Top);
+        finish_camera_animation(&mut rt);
+        assert!((rt.camera.camera.pose().pitch - 89.0_f32.to_radians()).abs() < 1.0e-3);
+        rt.set_view(ViewPreset::Right);
+        finish_camera_animation(&mut rt);
+        assert!((rt.camera.camera.pose().yaw - std::f32::consts::FRAC_PI_2).abs() < 1.0e-3);
+    }
+
+    #[test]
+    fn frame_selected_centres_the_selected_window() {
+        let mut rt = runtime();
+        let node = rt.add_window_2d("term", "Terminal", Vec2::new(1200.0, 800.0));
+        rt.camera.camera.distance = 8.0;
+        rt.select_node(Some(node));
+        rt.frame_selected();
+        finish_camera_animation(&mut rt);
+        let cam = rt.camera.camera.position();
+        let aabb = rt.scene.world_aabb(node, Some(cam)).unwrap();
+        let centre = aabb.center();
+        let target = rt.camera.camera.target;
+        assert!((target - centre).length() < 0.2, "{target:?} {centre:?}");
+        assert!(rt.camera.camera.distance < 8.0);
     }
 }

@@ -171,6 +171,7 @@ docs, no implementation yet; **—** not applicable. Every ◐/○ has an issue 
 | Capability | Status | What exists / what is missing | Completion path |
 | --- | --- | --- | --- |
 | Unified touch/mouse/pen/keyboard abstraction | ✅ | `tridim-core::input`, sequence ownership, timestamps, pressure/size, pointer path | extend with libinput/Smithay event mapping in M1 |
+| Blender-style mouse/keyboard + Prisma3D-style touch defaults | ✅ | MMB orbit, Shift/Ctrl+MMB pan/dolly, wheel zoom, Numpad 1/3/7 views, Home/Numpad-period framing, G/R/S gizmos; one-finger orbit, two-finger pan/pinch/twist; unit tests in `tridim-core`/`tridim-compositor`/`tridim-nested` | configurable key/gesture bindings and Numpad 5 ortho (TD-013/M2) |
 | Complete touch gesture system | ✅ | tap/double/long-press/drag/2-finger pan/pinch/rotate/twist/3-finger/4-finger/edge/palm rejection tests | add libinput timestamps, gamepad/VR mappings, on-device tuning |
 | Mode separation (navigate vs manipulate) | ✅ | Target arbitration + explicit mode lock + gizmo; tests | on-device discoverability/HUD in M2 |
 | 3D ray picking, touch target inflation, depth ambiguity | ✅ | ray/OBB-plane picking, 44 px min, focus/priority/cycle policy, tests | per-pixel mask picking for alpha content in M2 |
@@ -204,7 +205,7 @@ docs, no implementation yet; **—** not applicable. Every ◐/○ has an issue 
 | Performance budgets / CI gate | ◐ | bench command + p50/p99 gate script; numbers firmware-dependent; no GPU path yet | TD-018, continuous |
 | Observability (frame tracing, API trace, touch trace) | ○ | benchmark and debug e2e; no tracing spans/ring buffers | TD-017, M3 |
 | deb/rpm/Arch packages | ✅ | builder produces real artifacts; no signatures | TD-021 |
-| Automated tests | ✅ | 100 tests incl. proptest, snapshots, socket e2e, real xdg-shell, popup/subsurface, clipboard and primary-selection clients, pixel baseline, perf | expand app matrix and VM matrix |
+| Automated tests | ✅ | 108 tests incl. proptest, snapshots, socket e2e, real xdg-shell, popup/subsurface, clipboard and primary-selection clients, pixel baseline, perf | expand app matrix and VM matrix |
 | Daily-driver completeness | ○ | requires M1+M2 and the TD-* gaps | M1/M2 exit criteria |
 
 ## Scope discipline

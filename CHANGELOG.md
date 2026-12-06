@@ -82,6 +82,19 @@
   exists; touch remains untested. Recorded in `docs/08-qa.md` §6.1 with
   `contrib/nested-vm-preview.png`.
 
+### Interaction
+
+- Blender-style viewport controls: middle-drag orbit, Shift+middle pan,
+  Ctrl+middle dolly, wheel/Shift/Ctrl wheel, Numpad 1/3/7 axis views with
+  Ctrl opposites, Home frame-all, Numpad-period/F frame-selected, G/R/S gizmo
+  modes, Tab navigate/manipulate, Esc clear, and click-to-select on window
+  chrome/background. Mouse navigation works over window content; keyboard
+  defaults apply when no app has focus.
+- Prisma3D-style touch defaults documented and covered by the existing gesture
+  tests: one-finger orbit, two-finger pan, pinch dolly, twist roll, tap select.
+  Nested input timestamps now come from a real clock so tap/double-tap/
+  long-press timing works instead of every event carrying `time_ms = 0`.
+
 ### Documentation and handover
 
 - Added the original project brief (`docs/10-original-brief.md`) and a

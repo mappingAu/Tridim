@@ -124,6 +124,10 @@ Start with the [architecture one-pager](docs/00-overview.md), then:
 - [Architecture and platform backends](docs/01-architecture.md)
 - [3D layer API specification](docs/02-api-spec.md)
 - [Input, touch gestures, picking and depth ambiguity](docs/03-input-touch.md)
+  - Mouse: MMB orbit, Shift+MMB pan, Ctrl+MMB dolly, wheel zoom, left click selects.
+  - Keyboard (when no app is focused): Numpad 1/3/7 views, Home frame all,
+    `.`/F frame selected, G/R/S gizmo, Tab mode, Esc clear.
+  - Touch: one-finger orbit, two-finger pan/pinch, twist roll — Prisma3D-style.
 - [Configuration and Rhai scripting](docs/04-config-scripting.md)
 - [Implementation notes, performance and risks](docs/05-implementation.md)
 - [Desktop-environment suite](docs/06-de-suite.md)
