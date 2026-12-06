@@ -11,8 +11,9 @@
   `wayland-client` xdg-shell/wl_shm client and asserts texture + input events.
 - `tridim-nested`: validated natively on the host KDE Plasma Wayland session
   (Wayland window via winit/softbuffer, real Konsole client hosted and
-  composited). Test-only; no session logout, compositor restart or host DRM
-  master was used.
+  composited, keyboard input via a uinput test helper). Test-only; no session
+  logout, compositor restart or host DRM master was used. `scripts/uinput-type.c`
+  documents the injector.
 - `tridim-cli`: `tridim drm-demo` presents the software renderer directly on a
   DRM/KMS output (dumb buffer, full-rect dirty FB, 1280-wide render upscaled to
   the mode). Validated in the Fedora 45 VM at 4096×2160; it is the first P0/M1

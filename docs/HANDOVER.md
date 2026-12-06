@@ -45,7 +45,7 @@ manual run.
 | Native libraries | `libxkbcommon.so.0`, `libEGL`, Mesa Vulkan ICDs, `rpmbuild`, `ar`, `zstd`, `tar`, `python3`, `qemu-kvm`/`virsh` available |
 | Missing | Rust was not system-installed; no Wayland/Vulkan/libdrm `-devel` headers; **no display server** (no Wayland compositor, no Xvfb) |
 | Forbidden | Running Tridim on the physical machine under test — use a VM or container |
-| VM available (2026-12-05) | VirtualBox 7.2.22 VM `Fedora Minimal with GuestAddon` (Fedora 45, 4 vCPU, 3 GiB, VMSVGA, Guest Additions 7.2.22). SSH: `127.0.0.1:2222` (NAT forward) as `fedora` with `~/.ssh/tridim_vm_key`; Xvfb + weston-terminal were used for TD-025. The VM has an empty password for `fedora` on the console. The host KDE Plasma Wayland session may be used **only** for nested `tridim-nested` testing; never log out, restart the compositor or take DRM master on the host. |
+| VM available (2026-12-05) | VirtualBox 7.2.22 VM `Fedora Minimal with GuestAddon` (Fedora 45, 4 vCPU, 3 GiB, VMSVGA, Guest Additions 7.2.22). SSH: `127.0.0.1:2222` (NAT forward) as `fedora` with `~/.ssh/tridim_vm_key`; Xvfb + weston-terminal were used for TD-025. The VM has an empty password for `fedora` on the console. The host KDE Plasma Wayland session may be used **only** for nested `tridim-nested` testing; never log out, restart the compositor or take DRM master on the host. Host input tests use `scripts/uinput-type.c` (needs `/dev/uinput` write access); `kdotool` needs dbus-1 development headers that are not installed. |
 
 Rust lives in `.toolchain/` because the home directory was read-only. Any of
 these commands reproduce the verification:
